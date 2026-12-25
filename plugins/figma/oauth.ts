@@ -2,6 +2,9 @@
 // client_secret_basic. L’autorisation de l’enregistrement de Pi Roam reste à la discrétion de Figma.
 // Aucun appel réseau au chargement ; les tests injectent un fournisseur simulé.
 
+import type { MessageData } from "@earendil-works/pi-roam/v1";
+import { messages } from "./messages.ts";
+
 export const FIGMA_MCP_URL = "https://mcp.figma.com/mcp";
 export const AUTHORIZE_ENDPOINT = "https://www.figma.com/oauth/mcp";
 export const TOKEN_ENDPOINT = "https://api.figma.com/v1/oauth/token";
@@ -9,7 +12,15 @@ export const REGISTER_ENDPOINT = "https://api.figma.com/v1/oauth/mcp/register";
 export const SCOPE = "mcp:connect";
 export const DEFAULT_CLIENT_NAME = "Pi Roam";
 /** Only fixed messages may be shown in settings. Never echo a provider response or a thrown fetch error. */
-export class FigmaOAuthError extends Error {}
+export class FigmaOAuthError extends Error {
+	readonly detail: MessageData;
+	readonly oauthCode: string | undefined;
+	constructor(detail: MessageData, oauthCode?: string) {
+		super(messages.render(detail));
+		this.detail = detail;
+		this.oauthCode = oauthCode;
+	}
+}
 /** Redirect URI portless enregistrée au DCR ; le port éphémère réel est passé dans `redirect_uri` à l'autorisation. */
 export const REGISTER_REDIRECT_URI = "http://127.0.0.1/callback";
 
@@ -61,7 +72,7 @@ export async function registerFigmaClient(
 	clientName: string,
 	fetchImpl: typeof fetch = fetch,
 ): Promise<FigmaClientCredentials & { readonly clientName: string }> {
-	if (clientName !== DEFAULT_CLIENT_NAME) throw new FigmaOAuthError("Seule l’identité OAuth Pi Roam est acceptée.");
+	if (clientName !== DEFAULT_CLIENT_NAME) throw new FigmaOAuthError(messages.message("identity"));
 	const res = await fetchImpl(REGISTER_ENDPOINT, {
 		method: "POST",
 		redirect: "error",
@@ -79,17 +90,15 @@ export async function registerFigmaClient(
 	});
 	if (!res.ok) {
 		throw new FigmaOAuthError(
-			res.status === 403
-				? "Figma refuse l’enregistrement de Pi Roam (HTTP 403). Demande à Figma d’autoriser ce client MCP avant de réessayer."
-				: `Enregistrement OAuth Figma refusé (HTTP ${res.status}).`,
+			res.status === 403 ? messages.message("forbidden") : messages.message("registrationFailed", res.status),
 		);
 	}
 	const data = (await res.json()) as Record<string, unknown>;
 	if (typeof data.client_id !== "string" || !data.client_id) {
-		throw new FigmaOAuthError("Réponse DCR de Figma sans `client_id`.");
+		throw new FigmaOAuthError(messages.message("missingId"));
 	}
 	if (typeof data.client_secret !== "string" || !data.client_secret) {
-		throw new FigmaOAuthError("Réponse DCR de Figma sans `client_secret` (client_secret_basic attendu).");
+		throw new FigmaOAuthError(messages.message("missingSecret"));
 	}
 	return { clientId: data.client_id, clientSecret: data.client_secret, clientName };
 }
@@ -130,12 +139,10 @@ async function tokenRequest(
 	if (typeof body.error === "string" || !res.ok) {
 		const code =
 			body.error === "invalid_grant" || body.error === "invalid_client" ? body.error : `HTTP ${res.status}`;
-		const err = new FigmaOAuthError(`Échange de jeton Figma refusé (${code}).`) as Error & { oauthCode?: string };
-		err.oauthCode = code;
-		throw err;
+		throw new FigmaOAuthError(messages.message("tokenFailed", code), code);
 	}
 	if (typeof body.access_token !== "string" || !body.access_token) {
-		throw new FigmaOAuthError("Réponse token de Figma sans `access_token`.");
+		throw new FigmaOAuthError(messages.message("missingAccess"));
 	}
 	const expiresIn = typeof body.expires_in === "number" && body.expires_in > 0 ? body.expires_in : undefined;
 	return {
@@ -165,7 +172,7 @@ export async function exchangeAuthorizationCode(
 		args.client,
 		fetchImpl,
 	);
-	if (!raw.refreshToken) throw new FigmaOAuthError("Réponse token de Figma sans `refresh_token`.");
+	if (!raw.refreshToken) throw new FigmaOAuthError(messages.message("missingRefresh"));
 	return {
 		clientId: args.client.clientId,
 		clientSecret: args.client.clientSecret,
@@ -204,9 +211,9 @@ export function parseReturnUrl(
 	raw: string,
 	expectedState: string,
 	expectedRedirect?: string,
-): { readonly code: string } | { readonly error: string } {
+): { readonly code: string } | { readonly error: "invalidUrl" | "notLocal" | "wrongState" | "denied" | "invalidCode" } {
 	const url = URL.parse(raw.trim());
-	if (!url) return { error: "Adresse invalide : colle l'URL complète de la barre d'adresse du navigateur." };
+	if (!url) return { error: "invalidUrl" };
 	if (
 		url.protocol !== "http:" ||
 		(url.hostname !== "127.0.0.1" && url.hostname !== "localhost") ||
@@ -216,14 +223,13 @@ export function parseReturnUrl(
 		url.hash ||
 		(expectedRedirect && url.port !== new URL(expectedRedirect).port)
 	) {
-		return { error: "L'adresse doit être une adresse de retour locale (`http://127.0.0.1:.../callback?...`)." };
+		return { error: "notLocal" };
 	}
 	if (url.searchParams.getAll("state").length !== 1 || url.searchParams.get("state") !== expectedState) {
-		return { error: "Le paramètre `state` ne correspond pas à cette tentative de connexion : relance la connexion." };
+		return { error: "wrongState" };
 	}
-	if (url.searchParams.has("error")) return { error: "Figma a refusé l’autorisation. Relance la connexion." };
+	if (url.searchParams.has("error")) return { error: "denied" };
 	const code = url.searchParams.get("code");
-	if (!code || url.searchParams.getAll("code").length !== 1)
-		return { error: "Le code de retour est absent ou ambigu." };
+	if (!code || url.searchParams.getAll("code").length !== 1) return { error: "invalidCode" };
 	return { code };
 }

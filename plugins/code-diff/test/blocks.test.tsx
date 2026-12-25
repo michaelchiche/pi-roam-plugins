@@ -22,7 +22,7 @@ it("withdraws code and comparison portals when the slot reserves a language; acc
 	const page = await pageStandIns(
 		{
 			builtIns: ["things", "transcript", "mentions", "preferences"],
-			facets: [{ name: "hermes.diffs", facet }],
+			facets: [{ name: "satochiche.diffs", facet }],
 		},
 		context,
 	);
@@ -46,19 +46,24 @@ it("withdraws code and comparison portals when the slot reserves a language; acc
 		}
 		const portals = () =>
 			Array.from(document.querySelectorAll("[data-code-snippet]"), (el) =>
-				el.querySelector("[data-hermes-code]")?.getAttribute("data-hermes-code"),
+				el.querySelector("[data-satochiche-code]")?.getAttribute("data-satochiche-code"),
 			);
 		const original = ["pair", undefined, "code", "code", undefined, undefined, undefined];
 		const expectPortals = (expected: (string | undefined)[]) =>
 			waitFor(() => assert.deepEqual(portals(), expected), { timeout: 3000 });
 		render();
 		await expectPortals(original);
-		assert.equal(document.querySelectorAll("[data-hermes-paired]").length, 3);
+		assert.equal(document.querySelectorAll("[data-satochiche-paired]").length, 3);
 		render(new Set(["new-plot"]));
 		await expectPortals([undefined, undefined, undefined, "code", undefined, undefined, undefined]);
-		assert.equal(document.querySelectorAll("[data-hermes-paired]").length, 0);
+		assert.equal(document.querySelectorAll("[data-satochiche-paired]").length, 0);
 		render(new Set());
 		await expectPortals(original);
+		await page.screen.findByRole("button", { name: "Copy updated version" });
+		page.behavior.setLanguage("fr");
+		await page.screen.findByRole("button", { name: "Copier la version après" });
+		await page.user.click(page.screen.getByRole("button", { name: "Côte à côte" }));
+		assert.ok(document.querySelector('[data-satochiche-code="pair"]')?.textContent?.includes("Avant"));
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);

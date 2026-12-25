@@ -1,13 +1,80 @@
-# Choix interactifs
+# Interactive choices
+
+Let Pi ask a question in the conversation and Inbox. Pick one answer, combine several choices, type your own reply or ask for alternatives. The controls follow Pi Roam’s language (English or French, with English as the fallback). Questions, options and existing replies stay in their original language.
+
+## Ask from Code Mode
+
+```js
+return await tools.satochiche__ask__tools__ask({
+  question: "Which format would you prefer?",
+  context: "For Friday’s project update.",
+  options: [
+    {
+      label: "Memo",
+      description: "One page to share",
+      recommendation: "Anyone who misses the meeting can read it without a presenter."
+    },
+    { label: "Slides", description: "A presentation for the meeting" }
+  ]
+})
+```
+
+Write the card in the person’s language. For any nonempty list, mark exactly one option with `recommendation`, even in multiple-choice mode. Explain your preference in one short sentence (up to 180 characters). The **Recommended** badge and reason don’t change the order, select an answer or become part of the label. Older cards without a recommendation still work.
+
+The call returns a receipt, **not an answer**. Don’t repeat the options or poll. Once the matching status message says `resolved`, call `tools.satochiche__ask__tools__read({request})` with the request ID to get `{text, alternatives?}`.
+
+## Reply to a card
+
+- Click a choice to send its label immediately. To qualify your choice, click the speech bubble instead. Type your note, then press Enter or **Send** to send both the label and note.
+- With `multi: true`, check one or more options and optionally add text, then click **Confirm**. The reply contains the selected labels in display order, followed by any typed text, one per line. Use `options: []` for a text-only question.
+- **Suggest other options** opens an optional reason field. **Ask** sends a request for alternatives without sending checked choices. If `alternatives` is true in the result, no decision was made. Offer a fresh set of options based on the feedback if `ask` is available. **Decline** closes the request without asking for more options.
+- **Cancel** or Escape in the note or reason field restores the original draft and selection without sending them.
+
+## Compare images
+
+Click an image to enlarge it **without voting**. Use the arrows, Left/Right keys or a horizontal swipe to cycle through the illustrated options. With two or more images, choose **Compare images** for side-by-side or **Before / after** views. Pick A and B if there are more than two images. Zoom (100–600%) and pan affect both images. Drag an image to pan, or focus a button and use the arrow keys. Drag the divider or use its slider to adjust the split. **Close** or Escape returns to the card with your draft intact.
+
+```js
+async function variant(path, label, alt) {
+  const file = await tools.read({path})
+  if (file.type !== "image") throw new Error("Expected an image")
+  return {label, image: {src: `data:${file.mimeType};base64,${file.data}`, alt}}
+}
+return await tools.satochiche__ask__tools__ask({
+  question: "Which icon should we use?",
+  options: [
+    {
+      ...await variant("symbol.png", "Symbol", "Blue emblem on its own"),
+      recommendation: "The symbol stays legible in a browser tab."
+    },
+    await variant("logo.png", "Full logo", "Blue emblem with the name on the right"),
+    {label: "Keep the current icon"}
+  ]
+})
+```
+
+Use small inline PNG, JPEG or WebP data URLs (120,000 characters each, 450,000 total). Describe each image’s distinguishing features in `alt` (1–300 characters). Remote URLs, paths and SVG are rejected. Images are shared with the session, so leave out sensitive data.
+
+## Access and testing
+
+Both tools require Code Mode and are enabled by default in Global. The nearest **Interactive choices** settings apply. `ask` requires `read` so the agent can retrieve a reply. Enable `read` alone to allow reading earlier replies but not creating new cards. Re-enabling `read` leaves an explicitly disabled `ask` off.
+
+The plugin checks access on each call, even in a running script. Disabling a tool doesn’t cancel an existing card. The first reply or decline by an eligible person (Editor or above) closes it. Agents with `read` in the originating session can read replies. Never ask for secrets. Pi Roam’s built-in question settings are independent.
+
+On Pi Roam 1.10.0, run `npm run check`, `npm test` and `npm run test:page`. For browser coverage, set `PI_ROAM_BROWSER_TESTS=1`, `CHROMIUM_BIN` to a Chromium executable and `PI_ROAM_SHOTS` to a screenshot directory before running `npm test`. The test draws its own sample covers locally.
+
+---
+
+## Français · Choix interactifs
 
 Choix simples ou multiples avec conseil motivé, réponse libre, précisions, nouvelles pistes et comparaison d’images.
 
-## Utilisation
+### Utilisation
 
 Dans Code Mode :
 
 ```js
-return await tools.hermes__ask__tools__ask({
+return await tools.satochiche__ask__tools__ask({
   question: "Quel format préfères-tu ?",
   context: "Pour le compte rendu de vendredi.",
   options: [
@@ -23,9 +90,9 @@ return await tools.hermes__ask__tools__ask({
 
 Dès que `options` contient un choix, renseigne `recommendation` sur **une seule** option, y compris en mode multiple. Explique en une courte phrase (180 caractères maximum), dans la langue de la personne, pourquoi tu préfères cette option pour son objectif. Le plugin affiche « Mon conseil » et la raison sans modifier l’ordre ni présélectionner de réponse. N’ajoute rien au libellé : seul celui-ci est envoyé quand la personne clique. Les anciennes cartes restent lisibles sans conseil.
 
-Le reçu est immédiat. Ne répète pas la question et n’attends pas en boucle. Après le message de statut « resolved » associé à ce reçu, appelle `tools.hermes__ask__tools__read({request})` pour lire `{text, alternatives?}`. Roam 1.10 n’inclut pas la réponse aux requêtes personnalisées dans le message de statut.
+Le reçu est immédiat. Ne répète pas la question et n’attends pas en boucle. Après le message de statut « resolved » associé à ce reçu, appelle `tools.satochiche__ask__tools__read({request})` pour lire `{text, alternatives?}`. Roam 1.10 n’inclut pas la réponse aux requêtes personnalisées dans le message de statut.
 
-### Préciser un choix ou relancer
+#### Préciser un choix ou relancer
 
 - Un clic sur le libellé envoie le choix immédiatement. La bulle à côté d’un choix simple ouvre plutôt un champ de précision. « Envoyer » ou Entrée transmet le libellé et la précision ensemble. Respecte cette nuance dans la suite.
 - « Propose-moi autre chose » ouvre une demande avec motif facultatif. « Demander » répond à la carte avec `alternatives: true` et un texte explicite, sans envoyer les choix cochés. Ce n’est ni une approbation ni un refus. Si `ask` est disponible, propose une nouvelle carte avec des pistes différentes, en tenant compte du motif. « Décliner » clôt la demande sans relance.
@@ -33,7 +100,7 @@ Le reçu est immédiat. Ne répète pas la question et n’attends pas en boucle
 
 Avec `multi: true`, la personne peut combiner ses choix et une réponse libre. Les libellés, dans l’ordre proposé, puis le texte libre sont séparés par des sauts de ligne. Avec `options: []`, seule la saisie libre est proposée.
 
-## Comparer des images
+### Comparer des images
 
 Pour un choix visuel, montre chaque variante dans `options[].image` au lieu de la décrire uniquement. Dans l’Inbox comme dans la conversation, clique sur une image pour l’ouvrir en plein écran sans valider de choix. Les boutons, les touches ← et → ou un balayage horizontal permettent de parcourir en boucle les images de cette question, dans l’ordre des options. « Fermer » ou Échap revient à la carte en conservant le brouillon et les cases cochées.
 
@@ -47,7 +114,7 @@ async function variant(path, label, alt) {
   if (file.type !== "image") throw new Error("Image attendue")
   return {label, image: {src: `data:${file.mimeType};base64,${file.data}`, alt}}
 }
-return await tools.hermes__ask__tools__ask({
+return await tools.satochiche__ask__tools__ask({
   question: "Quelle version de l’icône préfères-tu ?",
   options: [
     {
@@ -62,7 +129,7 @@ return await tools.hermes__ask__tools__ask({
 
 Prépare des vignettes PNG, JPEG ou WebP : 120 000 caractères maximum par URL de données et 450 000 au total. Le texte alternatif (1 à 300 caractères) décrit la différence visuelle et sert de repli. Les images font partie de la demande partagée avec la session. N’inclus aucune donnée sensible. Les URL distantes, chemins et SVG ne sont pas acceptés ; le navigateur ne contacte pas de serveur d’images.
 
-## Portée
+### Portée
 
 Les deux outils passent par Code Mode. Ils sont activés par défaut dans Global. Le réglage « Choix interactifs » le plus proche de la session s’applique.
 
@@ -72,6 +139,6 @@ Les deux outils passent par Code Mode. Ils sont activés par défaut dans Global
 
 Le plugin vérifie `ask` et `read` à chaque appel concerné, y compris dans un script déjà lancé. Désactiver un outil n’annule pas une carte déjà envoyée. La première réponse ou le premier refus d’une personne éligible (rôle Éditeur ou supérieur) clôt la demande. Les réponses sont accessibles aux agents de la session d’origine qui disposent de `read`. Ne demande pas de secrets. Les réglages de la question native de Roam sont indépendants.
 
-## Vérification
+### Vérification
 
 Sur Pi Roam 1.10.0 avec ses dépendances installées : `npm run format`, `npm run check`, `npm test`, `npm run test:page`.

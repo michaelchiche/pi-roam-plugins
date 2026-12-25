@@ -56,7 +56,7 @@
 	cursor: pointer;
 }
 
-.modeButton[data-active="true"] {
+.modeButton[aria-pressed="true"] {
 	border-color: var(--semantic-color-icon-information, #6aa9ff);
 	background: var(--semantic-color-background-fill-secondary-information, rgba(106, 169, 255, 0.14));
 	font-weight: 600;

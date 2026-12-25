@@ -13,6 +13,7 @@ import {
 	useComponent,
 	useHeld,
 	useLinks,
+	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { CommandResultContent, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
@@ -47,8 +48,9 @@ export default defineFacet((_host, self) => {
 const PLACES = { under: PI_WORKSPACE, kind: SessionWorkspace.name, containers: false, makes: "", activity: true };
 const PROJECTS = { ...PLACES, kind: Project.name, activity: false };
 const LIST = ["list"] as const;
-const filters = { all: "Tout", user: "Demandes", assistant: "Réponses", title: "Titres" } as const;
+const filters = ["all", "user", "assistant", "title"] as const;
 function Finder() {
+	const { t } = useMessages(messages);
 	const query = useCommandMenuQuery().trim();
 	const [scope, setScope] = useState<Scope>("all");
 	const [retry, setRetry] = useState(0);
@@ -57,7 +59,7 @@ function Finder() {
 	return (
 		<>
 			<div className={styles.filters}>
-				{(Object.keys(filters) as Scope[]).map((id) => (
+				{filters.map((id) => (
 					<Button
 						key={id}
 						data-filter={id}
@@ -69,14 +71,14 @@ function Finder() {
 						}}
 						onClick={() => setScope(id)}
 					>
-						{filters[id]}
+						{t(id === "title" ? "titles" : id)}
 					</Button>
 				))}
 			</div>
 			{query.length > QUERY_MAX ? (
-				<SearchDialog.Message>Limite de {QUERY_MAX} caractères.</SearchDialog.Message>
+				<SearchDialog.Message>{t("limit", QUERY_MAX)}</SearchDialog.Message>
 			) : query && !words.length ? (
-				<SearchDialog.Message>Saisis au moins un mot.</SearchDialog.Message>
+				<SearchDialog.Message>{t("word")}</SearchDialog.Message>
 			) : (
 				<Matches
 					locations={locations}
@@ -103,6 +105,7 @@ function Matches({
 	retry: () => void;
 	locations: ReturnType<typeof useLocationFilters>;
 }) {
+	const { t } = useMessages(messages);
 	const route = useRoute();
 	const current = route.kind === "target" || route.kind === "at" ? route.target.workspace : undefined;
 	const { project, setProject } = locations;
@@ -126,7 +129,7 @@ function Matches({
 				<select
 					className={styles.select}
 					data-project=""
-					aria-label="Projet"
+					aria-label={t("project")}
 					value={project}
 					disabled={projectList.kind !== "ready"}
 					onChange={(event) => {
@@ -137,46 +140,42 @@ function Matches({
 				>
 					<option value="">
 						{projectList.kind === "ready"
-							? "Tous les projets"
+							? t("allProjects")
 							: projectList.kind === "loading"
-								? "Projets…"
-								: "Projets indisponibles"}
+								? t("loadingProjects")
+								: t("noProjects")}
 					</option>
 					{projectOptions(projects).map((p) => (
 						<option key={p.id} value={p.id}>
 							{p.label}
 						</option>
 					))}
-					<option value="none">Hors projet</option>
+					<option value="none">{t("outside")}</option>
 				</select>
 				{folders.control}
 			</div>
 			<output className={styles.info}>
-				{loading
-					? "Recherche…"
-					: !query && !project && !folders.active
-						? "Sessions récentes"
-						: `${count > limit ? `${limit} sur ` : ""}${count} session${count === 1 ? "" : "s"}`}
-				{hits?.length === LIMIT ? " · 100 premiers messages, précise ta recherche" : ""}
-				{folders.unavailable > 0 && ` · ${folders.unavailable} sans dossier connu`}
+				{loading ? t("searching") : !query && !project && !folders.active ? t("recent") : t("count", count, limit)}
+				{hits?.length === LIMIT ? ` · ${t("truncated", LIMIT)}` : ""}
+				{folders.unavailable > 0 && ` · ${t("unknown", folders.unavailable)}`}
 			</output>
 			{error && (
 				<SearchDialog.Message>
-					{hits === null ? "Messages indisponibles." : "Titres indisponibles."}{" "}
+					{hits === null ? t("messagesUnavailable") : t("titlesUnavailable")}{" "}
 					<Button density="compact" hierarchy="secondary" onClick={retry}>
-						Réessayer
+						{t("retry")}
 					</Button>
 				</SearchDialog.Message>
 			)}
 			{!loading && !error && !count && (
 				<SearchDialog.Message>
 					{project || folders.active
-						? "Aucune session ici. Élargis les filtres de lieu."
+						? t("emptyLocation")
 						: !query
-							? "Saisis un mot pour chercher dans les messages."
+							? t("emptyQuery")
 							: scope !== "all"
-								? "Aucun résultat avec ce filtre. Essaie « Tout »."
-								: "Aucun résultat. Essaie un seul mot ou vérifie les archives."}
+								? t("emptyScope")
+								: t("empty")}
 				</SearchDialog.Message>
 			)}
 			{groups.slice(0, limit).map((group) => (
@@ -186,15 +185,16 @@ function Matches({
 	);
 }
 function Session({ group, current, words }: { group: Group; current: boolean; words: string[] }) {
+	const { t } = useMessages(messages);
 	const [expanded, setExpanded] = useState(false);
 	const links = useLinks();
 	const extra = group.hits.length - 1;
 	const title = (
 		<Text render={<Marker.Label />} title={group.title}>
-			{group.title || "Sans titre"}
+			{group.title || t("untitled")}
 			<SearchDialog.ResultContext>
 				{group.parent && ` · ${group.parent}`}
-				{current && " · Ici"}
+				{current && ` · ${t("here")}`}
 			</SearchDialog.ResultContext>
 		</Text>
 	);
@@ -239,7 +239,7 @@ function Session({ group, current, words }: { group: Group; current: boolean; wo
 						}}
 						onClick={() => setExpanded(!expanded)}
 					>
-						{expanded ? "Réduire" : `${extra} autre${extra > 1 ? "s" : ""} passage${extra > 1 ? "s" : ""}`}
+						{expanded ? t("less") : t("more", extra)}
 					</Button>
 				</div>
 			)}
@@ -247,10 +247,11 @@ function Session({ group, current, words }: { group: Group; current: boolean; wo
 	);
 }
 function Preview({ hit, words }: { hit: SearchHit; words: string[] }) {
+	const { t } = useMessages(messages);
 	return (
 		<Text>
 			<SearchDialog.ResultExcerpt>
-				{hit.role === "user" ? "Demande" : "Réponse"} ·{" "}
+				{hit.role === "user" ? t("prompt") : t("reply")} ·{" "}
 				{excerpt(hit.snippet, words).map((part, i) =>
 					part.match ? (
 						<mark key={`${i}:${part.text}`} className={styles.highlight}>

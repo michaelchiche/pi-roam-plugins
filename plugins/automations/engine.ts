@@ -1,4 +1,5 @@
 import type { Flow, Params, Run } from "./model.ts";
+import { english, type Text } from "./text.ts";
 
 const placeholder = /\{\{\s*([\p{L}_][\p{L}\p{M}\d_-]*)\s*\}\}/gu;
 
@@ -14,15 +15,15 @@ export function groupIndices(flow: Flow, index: number): number[] {
 // The visual order is stable even if the second model answers first.
 export function groupOutput(run: Run, index: number): string {
 	const ids = groupIndices(run.flow, index);
-	if (!ids.length) throw Error("Groupe inconnu.");
+	if (!ids.length) throw Error("Unknown group.");
 	const merged = ids
 		.map((i) => {
 			const branch = run.branches?.[i];
-			if (branch?.phase !== "done") throw Error("Résultat incomplet.");
-			return ids.length === 1 ? branch.output : `Étape ${i + 1} : ${branch.output}`;
+			if (branch?.phase !== "done") throw Error("Incomplete result.");
+			return ids.length === 1 ? branch.output : `Step ${i + 1}: ${branch.output}`;
 		})
 		.join("\n");
-	if (merged.length > 64000) throw Error("Résultat du groupe trop long (64 000 caractères maximum).");
+	if (merged.length > 64000) throw Error("Group result too long (64,000 characters maximum).");
 	return merged;
 }
 
@@ -36,25 +37,30 @@ export function parameters(flow: Flow): string[] {
 	return [...names];
 }
 
-function text(value: string, label: string, max: number, optional = false): void {
-	if (typeof value !== "string" || (!optional && !value.trim())) throw new Error(`${label} : texte obligatoire.`);
-	if (value.length > max) throw new Error(`${label} : ${max} caractères maximum.`);
+function text(t: Text, value: string, label: string, max: number, optional = false): void {
+	if (typeof value !== "string" || (!optional && !value.trim()))
+		throw new Error(t(`${label}: text required.`, `${label} : texte obligatoire.`));
+	if (value.length > max)
+		throw new Error(t(`${label}: ${max} characters maximum.`, `${label} : ${max} caractères maximum.`));
 }
 
-export function validateParams(flow: Flow, params: Params): void {
-	if (!params || typeof params !== "object" || Array.isArray(params)) throw new Error("Paramètres invalides.");
+export function validateParams(flow: Flow, params: Params, t: Text = english): void {
+	if (!params || typeof params !== "object" || Array.isArray(params))
+		throw new Error(t("Invalid parameters.", "Paramètres invalides."));
 	const names = parameters(flow);
 	for (const name of names) {
-		if (!Object.hasOwn(params, name)) throw new Error(`Paramètre manquant : ${name}.`);
-		text(params[name], `Paramètre « ${name} »`, 4000);
+		if (!Object.hasOwn(params, name))
+			throw new Error(t(`Missing parameter: ${name}.`, `Paramètre manquant : ${name}.`));
+		text(t, params[name], t(`Parameter “${name}”`, `Paramètre « ${name} »`), 4000);
 	}
-	if (Object.keys(params).some((key) => !names.includes(key))) throw new Error("Paramètre inattendu.");
+	if (Object.keys(params).some((key) => !names.includes(key)))
+		throw new Error(t("Unexpected parameter.", "Paramètre inattendu."));
 }
 
 export function render(flow: Flow, index: number, params: Params, previous: string): string {
 	// Use a single pass so neither input values nor model output become templates.
 	const prompt = flow.steps[index].prompt;
-	const tooLong = "Consigne générée trop longue (64 000 caractères maximum).";
+	const tooLong = "Generated prompt too long (64,000 characters maximum).";
 	let remaining = 64000;
 	const result = prompt.replace(placeholder, (_, name: string) => {
 		const value = name === "previous" ? previous : params[name];
@@ -67,77 +73,143 @@ export function render(flow: Flow, index: number, params: Params, previous: stri
 	return result;
 }
 
-export function validate(flow: Flow): void {
-	if (!flow || typeof flow.enabled !== "boolean") throw new Error("Automatisation invalide.");
-	text(flow.id, "Identifiant", 128, true);
-	text(flow.name, "Nom", 120);
-	text(flow.project, "Projet", 128);
-	text(flow.model, "Modèle", 256, true);
+export function validate(flow: Flow, t: Text = english): void {
+	if (!flow || typeof flow.enabled !== "boolean")
+		throw new Error(t("Invalid automation.", "Automatisation invalide."));
+	text(t, flow.id, t("ID", "Identifiant"), 128, true);
+	text(t, flow.name, t("Name", "Nom"), 120);
+	text(t, flow.project, t("Project", "Projet"), 128);
+	text(t, flow.model, t("Model", "Modèle"), 256, true);
 	if (flow.model && !/^[^\s/]+(?:\/[^\s/]+)+$/.test(flow.model)) {
-		throw new Error("Modèle : indiquez fournisseur/modèle ou laissez le champ vide.");
+		throw new Error(
+			t(
+				"Model: enter provider/model or leave the field blank.",
+				"Modèle : indiquez fournisseur/modèle ou laissez le champ vide.",
+			),
+		);
 	}
-	text(flow.cron, "Expression cron", 256, true);
-	text(flow.zone, "Fuseau horaire", 128, true);
+	text(t, flow.cron, t("Cron expression", "Expression cron"), 256, true);
+	text(t, flow.zone, t("Time zone", "Fuseau horaire"), 128, true);
 	if (!Array.isArray(flow.steps) || flow.steps.length < 1 || flow.steps.length > 20) {
-		throw new Error("Ajoutez entre 1 et 20 étapes.");
+		throw new Error(t("Add between 1 and 20 steps.", "Ajoutez entre 1 et 20 étapes."));
 	}
-	if (flow.mastra !== undefined && typeof flow.mastra !== "boolean") throw Error("Moteur invalide.");
-	if (flow.mastra && flow.workflow !== true) throw Error("Mastra est réservé aux workflows.");
+	if (flow.mastra !== undefined && typeof flow.mastra !== "boolean")
+		throw Error(t("Invalid engine.", "Moteur invalide."));
+	if (flow.mastra && flow.workflow !== true)
+		throw Error(t("Mastra is only available for workflows.", "Mastra est réservé aux workflows."));
 	let width = 0;
 	let total = 0;
 	for (const [index, step] of flow.steps.entries()) {
-		const label = `Étape ${index + 1}`;
-		if (!step || typeof step.approval !== "boolean") throw new Error(`${label} : approbation invalide.`);
-		if (step.title !== undefined) text(step.title, `${label}, nom`, 80, true);
+		const label = t(`Step ${index + 1}`, `Étape ${index + 1}`);
+		if (!step || typeof step.approval !== "boolean")
+			throw new Error(t(`${label}: invalid approval.`, `${label} : approbation invalide.`));
+		if (step.title !== undefined) text(t, step.title, t(`${label}, name`, `${label}, nom`), 80, true);
 		if (step.offset !== undefined) {
 			const within = (v: number) => Number.isInteger(v) && Math.abs(v) <= 2000;
 			if (!step.offset || !within(step.offset.x) || !within(step.offset.y))
-				throw Error(`${label} : position hors du canevas.`);
+				throw Error(t(`${label}: position outside the canvas.`, `${label} : position hors du canevas.`));
 		}
 		if ((step.title || step.offset) && flow.workflow !== true)
-			throw Error(`${label} : ces options sont réservées aux workflows.`);
+			throw Error(
+				t(
+					`${label}: these options are only available for workflows.`,
+					`${label} : ces options sont réservées aux workflows.`,
+				),
+			);
 		if (!flow.mastra && (step.parallel || step.model || step.thinking))
-			throw Error(`${label} : ces options nécessitent Mastra.`);
+			throw Error(t(`${label}: these options require Mastra.`, `${label} : ces options nécessitent Mastra.`));
 		if (flow.mastra) {
 			if (step.parallel !== undefined && typeof step.parallel !== "boolean")
-				throw Error(`${label} : branche invalide.`);
+				throw Error(t(`${label}: invalid branch.`, `${label} : branche invalide.`));
 			if (step.condition || step.retries !== 0)
-				throw Error(`${label} : les conditions et les nouvelles tentatives ne sont pas disponibles avec Mastra.`);
-			if (step.parallel && index === 0) throw Error("La première étape ne peut pas rejoindre une étape précédente.");
+				throw Error(
+					t(
+						`${label}: conditions and retries aren’t available with Mastra.`,
+						`${label} : les conditions et les nouvelles tentatives ne sont pas disponibles avec Mastra.`,
+					),
+				);
+			if (step.parallel && index === 0)
+				throw Error(
+					t(
+						"The first step can’t join a previous step.",
+						"La première étape ne peut pas rejoindre une étape précédente.",
+					),
+				);
 			if (step.parallel && step.approval)
-				throw Error(`${label} : demandez l’accord sur la première étape du groupe.`);
+				throw Error(
+					t(
+						`${label}: request approval on the first step of the group.`,
+						`${label} : demandez l’accord sur la première étape du groupe.`,
+					),
+				);
 			width = step.parallel ? width + 1 : 1;
-			if (width > 3) throw Error("Trois étapes en parallèle au maximum.");
-			if (step.model !== undefined) text(step.model, `${label}, modèle`, 256, true);
+			if (width > 3)
+				throw Error(t("At most three steps can run in parallel.", "Trois étapes en parallèle au maximum."));
+			if (step.model !== undefined) text(t, step.model, t(`${label}, model`, `${label}, modèle`), 256, true);
 			if (step.model && !/^[^\s/]+(?:\/[^\s/]+)+$/.test(step.model))
-				throw Error(`${label} : modèle attendu au format fournisseur/modèle.`);
+				throw Error(
+					t(
+						`${label}: use provider/model for the model.`,
+						`${label} : modèle attendu au format fournisseur/modèle.`,
+					),
+				);
 			if (step.thinking !== undefined && !["", "off", "minimal", "low", "medium", "high"].includes(step.thinking))
-				throw Error(`${label} : niveau de réflexion invalide.`);
+				throw Error(t(`${label}: invalid thinking level.`, `${label} : niveau de réflexion invalide.`));
 			if (step.thinking && !(step.model || flow.model))
-				throw Error(`${label} : choisissez un modèle pour préciser la réflexion.`);
+				throw Error(
+					t(
+						`${label}: choose a model to adjust thinking.`,
+						`${label} : choisissez un modèle pour préciser la réflexion.`,
+					),
+				);
 		}
-		text(step.prompt, `${label}, consigne`, 16000);
+		text(t, step.prompt, t(`${label}, prompt`, `${label}, consigne`), 16000);
 		total += step.prompt.length;
-		if (total > 48000) throw new Error("Les consignes ne peuvent pas dépasser 48 000 caractères au total.");
-		text(step.condition, `${label}, condition`, 1000, true);
-		if (index === 0 && step.condition) throw new Error("La première étape ne peut pas avoir de condition.");
+		if (total > 48000)
+			throw new Error(
+				t(
+					"Prompts cannot exceed 48,000 characters in total.",
+					"Les consignes ne peuvent pas dépasser 48 000 caractères au total.",
+				),
+			);
+		text(t, step.condition, `${label}, condition`, 1000, true);
+		if (index === 0 && step.condition)
+			throw new Error(
+				t("The first step can’t have a condition.", "La première étape ne peut pas avoir de condition."),
+			);
 		if (!Number.isInteger(step.retries) || step.retries < 0 || step.retries > 3) {
-			throw new Error(`${label} : indiquez entre 0 et 3 nouvelles tentatives.`);
+			throw new Error(
+				t(`${label}: enter between 0 and 3 retries.`, `${label} : indiquez entre 0 et 3 nouvelles tentatives.`),
+			);
 		}
 	}
 	const names = parameters(flow);
 	if (names.length > 32 || names.some((name) => name.length > 64)) {
-		throw new Error("Utilisez au maximum 32 paramètres avec des noms de 64 caractères maximum.");
+		throw new Error(
+			t(
+				"Use up to 32 parameters, with names of at most 64 characters.",
+				"Utilisez au maximum 32 paramètres avec des noms de 64 caractères maximum.",
+			),
+		);
 	}
 	if (flow.cron) {
-		if (names.length) throw new Error("Une automatisation planifiée ne peut pas demander de paramètres.");
-		schedule(flow);
+		if (names.length)
+			throw new Error(
+				t(
+					"A scheduled automation cannot require parameters.",
+					"Une automatisation planifiée ne peut pas demander de paramètres.",
+				),
+			);
+		schedule(flow, t);
 	}
 }
 
-function field(source: string, min: number, max: number): Set<number> {
+function field(t: Text, source: string, min: number, max: number): Set<number> {
 	const values = new Set<number>();
-	const error = `Expression cron : champ « ${source} » invalide (valeurs de ${min} à ${max}).`;
+	const error = t(
+		`Cron expression: invalid field “${source}” (values from ${min} to ${max}).`,
+		`Expression cron : champ « ${source} » invalide (valeurs de ${min} à ${max}).`,
+	);
 	for (const item of source.split(",")) {
 		const match = /^(\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/.exec(item);
 		if (!match) throw new Error(error);
@@ -151,15 +223,20 @@ function field(source: string, min: number, max: number): Set<number> {
 	return values;
 }
 
-function schedule(flow: Flow) {
+function schedule(flow: Flow, t: Text = english) {
 	const parts = flow.cron.trim().split(/\s+/);
 	if (parts.length !== 5)
-		throw new Error("Expression cron : indiquez minute, heure, jour du mois, mois et jour de la semaine.");
-	const minute = field(parts[0], 0, 59);
-	const hour = field(parts[1], 0, 23);
-	const day = field(parts[2], 1, 31);
-	const month = field(parts[3], 1, 12);
-	const weekday = field(parts[4], 0, 7);
+		throw new Error(
+			t(
+				"Cron expression: enter minute, hour, day of month, month and day of week.",
+				"Expression cron : indiquez minute, heure, jour du mois, mois et jour de la semaine.",
+			),
+		);
+	const minute = field(t, parts[0], 0, 59);
+	const hour = field(t, parts[1], 0, 23);
+	const day = field(t, parts[2], 1, 31);
+	const month = field(t, parts[3], 1, 12);
+	const weekday = field(t, parts[4], 0, 7);
 	if (weekday.has(7)) weekday.add(0);
 	// Traditional cron uses OR when both day fields are restricted, AND for a wildcard (including */n).
 	const eitherDay = !parts[2].startsWith("*") && !parts[4].startsWith("*");
@@ -177,7 +254,9 @@ function schedule(flow: Flow) {
 			weekday: "short",
 		});
 	} catch {
-		throw new Error("Fuseau horaire IANA invalide (exemple : Europe/Paris).");
+		throw new Error(
+			t("Invalid IANA time zone (example: Europe/Paris).", "Fuseau horaire IANA invalide (exemple : Europe/Paris)."),
+		);
 	}
 	return { minute, hour, day, month, weekday, eitherDay, clock };
 }

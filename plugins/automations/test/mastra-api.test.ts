@@ -52,7 +52,7 @@ it("joins only finished siblings in display order, never re-evaluating placehold
 			{ phase: "done", output: "B" },
 		],
 	} as Run;
-	assert.equal(render(flow, 2, { sujet: "C" }, groupOutput(run, 1)), "Synthèse : Étape 1 : A {{sujet}}\nÉtape 2 : B");
+	assert.equal(render(flow, 2, { sujet: "C" }, groupOutput(run, 1)), "Synthèse : Step 1: A {{sujet}}\nStep 2: B");
 	assert.throws(() => groupOutput(run, 2));
 });
 it("accepts a sub-set of one stage or a single defined gate; rejects inconsistent replies before dispatch", () => {

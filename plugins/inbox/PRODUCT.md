@@ -24,4 +24,4 @@ Exploration d’une extension de Pi Roam. La source officielle RequestInbox sert
 
 ## Evidence on Hand
 
-Pi Roam : documentation pi.coding, pi:apps, pi:ui-extension-points et pi:target-api §13, implémentation de l’Inbox de Coding. Extensions actives hermes.ask.choice (questions, recommandations et réponses) et un exemple de rapport fictif. Exemples illustratifs uniquement pour l’exploration visuelle ; ne pas utiliser de données de sessions privées.
+Pi Roam : documentation pi.coding, pi:apps, pi:ui-extension-points et pi:target-api §13, implémentation de l’Inbox de Coding. Extensions actives satochiche.ask.choice (questions, recommandations et réponses) et un exemple de rapport fictif. Exemples illustratifs uniquement pour l’exploration visuelle ; ne pas utiliser de données de sessions privées.

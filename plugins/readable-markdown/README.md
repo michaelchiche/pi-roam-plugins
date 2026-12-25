@@ -1,4 +1,10 @@
-# Markdown lisible
+# Readable Markdown
+
+Adds a page-wide stylesheet for Markdown in documents, replies and comments. Headings have distinct levels, quotes have a side rule, and table headers and alternating rows are easier to distinguish. Colors follow the light or dark theme.
+
+No configuration, tools or extra runtime packages are needed. Install the folder as described in the [catalog](../../README.md). To customize the rules, edit `web.tsx`. Run `npm run check` and `npm test` against Pi Roam 1.10.0 to verify the selectors with real Markdown markup.
+
+## Français · Markdown lisible
 
 Une feuille de style posée pour toute la page (un `pageHold`) : dans tout le Markdown que Pi Roam rend — documents
 Markdown, réponses du transcript, commentaires — les titres ont une hiérarchie visible (h1 souligné, h2 à barre

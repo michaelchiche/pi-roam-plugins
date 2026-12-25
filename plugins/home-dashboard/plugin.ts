@@ -1,3 +1,3 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
 
-export const home = plugin("hermes.home");
+export const home = plugin("satochiche.home");

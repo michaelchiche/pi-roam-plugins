@@ -34,7 +34,7 @@ it(
 			worker,
 			source.replace(
 				"faux.setResponses([answerOf(",
-				`faux.setResponses([answerOf(answered || JSON.stringify(context.messages.at(-1)).includes("Autre idée.") ? "~~~json\\n" + JSON.stringify(context.messages.at(-1)) + "\\n~~~" : `,
+				`faux.setResponses([answerOf(answered || JSON.stringify(context.messages.at(-1)).includes("Try a different approach.") ? "~~~json\\n" + JSON.stringify(context.messages.at(-1)) + "\\n~~~" : `,
 			),
 		);
 		const fixture = await mkdtemp(join(tmpdir(), "quote-plugin-"));
@@ -58,7 +58,13 @@ it(
 			const workspace = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 			const provider = await testModelProvider(
 				server,
-				{ workspace, by, script: ["Avant. Voici **le passage** à vérifier. Après.\n\nAutre paragraphe."] },
+				{
+					workspace,
+					by,
+					script: [
+						"Start with **a map of the trail** and a short route summary. Show the elevation gain next to the distance.\n\nSave the packing checklist for the next page.",
+					],
+				},
 				context,
 			);
 			const session = await server.host.root(
@@ -69,7 +75,7 @@ it(
 							SessionWorkspace,
 							{
 								workspace,
-								name: "Citations",
+								name: "Hiking guide",
 								by: { kind: "person", person: by.person },
 								input: {
 									shared: false,
@@ -88,7 +94,7 @@ it(
 			await store.move({ thing: provider, from: workspace, workspace: session }, context);
 			await testModelProvider(server, { workspace, by, name: "Parent" }, context);
 			await page.open(`/w/${workspace}/${session}?app=pi.coding.app`);
-			await b.type("[data-message]", "Réponds au test.");
+			await b.type("[data-message]", "How should we open our hiking guide?");
 			await b.click("[data-composer-send]");
 			await b.wait(`document.querySelector('[data-transcript-answer-foot]')`);
 			const button = "[data-quote-selection]";
@@ -105,18 +111,29 @@ it(
 			assert.equal(await b.evaluate(`!!${visible}`), false);
 			await select("[data-transcript-markdown] strong");
 			await b.wait(visible);
+			assert.equal(await b.text(button), "Quote");
 			await b.screenshot(join(SHOTS, "cite-desktop.png"));
+			// Check live locale changes on the same selection, then restore English for the captures.
+			const language = async (locale: string, label: string) => {
+				await b.evaluate(
+					`Object.defineProperty(navigator, 'languages', { configurable: true, value: ['${locale}'] }); window.dispatchEvent(new Event('languagechange'))`,
+				);
+				await b.wait(`${visible}?.innerText === '${label}'`);
+			};
+			await language("fr-CA", "Citer");
+			assert.equal(await b.text("[data-quote-discussion]"), "Nouvelle discussion");
+			await language("en", "Quote");
 			await b.escape();
 			await b.wait(`!${visible}`);
-			await b.type("[data-message]", "Brouillon.");
+			await b.type("[data-message]", "One detail.");
 			await select("[data-transcript-markdown] strong");
 			await b.wait(visible);
 			await b.click(button);
 			await b.wait(`document.querySelector('[data-message] [data-chip-kind=quote]')`);
-			assert.match(await b.text("[data-message]"), /Brouillon\./);
+			assert.match(await b.text("[data-message]"), /One detail\./);
 			assert.equal(await b.evaluate(`document.activeElement.matches('[data-message]')`), true);
 			assert.equal(await b.evaluate(`document.querySelectorAll('[data-transcript-user]').length`), 1);
-			await b.call("Input.insertText", { text: "Précise ce point." });
+			await b.call("Input.insertText", { text: "What should it show?" });
 			await b.screenshot(join(SHOTS, "cite-draft.png"));
 			await b.click("[data-composer-send]");
 			const code = 'article[data-transcript-answer="final"] [data-transcript-markdown] pre code';
@@ -129,11 +146,11 @@ it(
 					: message.content.map((part: { text: string }) => part.text).join("");
 			assert.ok(
 				raw.endsWith(
-					"Brouillon.\n\n> Extrait de la réponse de l’assistant (contexte uniquement) :\n> le passage\n\nPrécise ce point.",
+					"One detail.\n\n> Excerpt from the assistant’s reply (context only):\n> a map of the trail\n\nWhat should it show?",
 				),
 				raw,
 			);
-			assert.doesNotMatch(raw, /Avant\.|Après\.|Autre paragraphe/);
+			assert.doesNotMatch(raw, /Start with|elevation gain|packing checklist/);
 			await b.size(PHONE);
 			await b.colorScheme("light");
 			await b.evaluate(
@@ -145,7 +162,7 @@ it(
 			await b.screenshot(join(SHOTS, "cite-phone.png"));
 			await b.click(button);
 			await b.wait(`document.querySelector('[data-message] [data-chip-kind=quote]')`);
-			await b.call("Input.insertText", { text: "Garder ce brouillon." });
+			await b.call("Input.insertText", { text: "Keep this draft." });
 			const openSheet = async () => {
 				await select("[data-transcript-markdown] strong");
 				await b.click("[data-quote-discussion]");
@@ -157,7 +174,7 @@ it(
 			await b.screenshot(join(SHOTS, "discussion-phone.png"));
 			await b.escape();
 			await b.wait(`!document.querySelector('[data-quote-sheet]')`);
-			assert.match(await b.text("[data-message]"), /Garder ce brouillon/);
+			assert.match(await b.text("[data-message]"), /Keep this draft/);
 			for (const include of [false, true]) {
 				if (include) await b.size(DESKTOP);
 				await openSheet();
@@ -165,9 +182,9 @@ it(
 					await b.click("[data-quote-context]");
 					await b.wait(`document.querySelector('[data-quote-preview]')`);
 					const preview = await b.text("[data-quote-preview]");
-					assert.match(preview, /Moi : Réponds au test/);
-					assert.match(preview, /Pi : Avant/);
-					assert.doesNotMatch(preview, /Précise|Garder ce brouillon/);
+					assert.match(preview, /Me: How should we open our hiking guide\?/);
+					assert.match(preview, /Pi: Start with \[quoted excerpt\]/);
+					assert.doesNotMatch(preview, /What should it show|Keep this draft/);
 					await b.screenshot(join(SHOTS, "discussion-desktop.png"));
 				}
 				await b.wait(`document.querySelector('[data-quote-create]:enabled')`);
@@ -176,21 +193,22 @@ it(
 					`!location.pathname.includes('${session}') && !document.querySelector('[data-transcript-user]') && document.querySelectorAll('[data-message] [data-chip-kind=quote]').length === ${include ? 2 : 1}`,
 				);
 				assert.equal(await b.evaluate(`document.querySelectorAll('[data-transcript-user]').length`), 0);
-				assert.doesNotMatch(await b.text("[data-message]"), /Garder ce brouillon/);
+				assert.doesNotMatch(await b.text("[data-message]"), /Keep this draft/);
 				assert.equal(await b.evaluate(`document.activeElement.matches('[data-message]')`), true);
-				await b.call("Input.insertText", { text: "Autre idée." });
+				await b.call("Input.insertText", { text: "Try a different approach." });
 				await b.screenshot(join(SHOTS, `discussion-draft-${include}.png`));
 				await b.click("[data-composer-send]");
 				await b.wait(`document.querySelector('${code}')`);
 				const next = JSON.stringify(JSON.parse(await b.text(code)).content);
-				assert.match(next, /> le passage/);
-				assert.match(next, /Autre idée/);
-				assert.doesNotMatch(next, /Précise|Garder ce brouillon/);
-				assert.equal(next.includes("Avant."), include);
-				assert.equal(next.includes("Réponds au test."), include);
+				assert.match(next, /> a map of the trail/);
+				assert.match(next, /Try a different approach/);
+				assert.doesNotMatch(next, /What should it show|Keep this draft/);
+				assert.equal(next.includes("Start with"), include);
+				assert.equal(next.includes("Conversation around the excerpt (context only):"), include);
+				assert.equal(next.includes("How should we open our hiking guide?"), include);
 				await b.back();
 				await b.wait(
-					`location.pathname.includes('${session}') && document.querySelector('[data-message]')?.textContent.includes('Garder ce brouillon')`,
+					`location.pathname.includes('${session}') && document.querySelector('[data-message]')?.textContent.includes('Keep this draft')`,
 				);
 				assert.equal(await b.evaluate(`document.querySelectorAll('[data-transcript-user]').length`), 2);
 				assert.equal(

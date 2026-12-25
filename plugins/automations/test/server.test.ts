@@ -93,7 +93,7 @@ it("owner launches a private workflow, approves the next step and gets the secon
 				assert.ok(wait.session);
 				const edited = { ...wait.flow, name: "Nouveau titre" };
 				assert.equal(await board.act({ kind: "save", flow: edited }, ctx), "");
-				assert.match(await board.act({ kind: "save", flow: wait.flow }, ctx), /modifiée/);
+				assert.match(await board.act({ kind: "save", flow: wait.flow }, ctx), /edited elsewhere/);
 				return wait;
 			},
 			withAbortSignal(AbortSignal.timeout(45000), context),

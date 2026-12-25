@@ -8,7 +8,7 @@ const statusTool = () =>
 	defineTool({
 		name: agentTool(figmaPlugin.id("auth"), "status"),
 		description:
-			"Indique si le serveur MCP de Figma est connecté via hermes.figma. Seul un propriétaire peut gérer le compte dans Préférences → Figma MCP. Ne demande jamais de code ni d’adresse de retour dans le chat.",
+			"Check whether the Figma MCP server is connected via satochiche.figma. Only a Pi owner can manage the shared account in Preferences → Figma MCP. Never ask for a code or callback URL in chat.",
 		parameters: obj({}),
 		structuredOutputSchema: StatusResultSchema,
 		execute: async (_args, _api, context) =>

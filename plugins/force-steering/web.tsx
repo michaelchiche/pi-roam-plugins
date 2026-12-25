@@ -10,12 +10,14 @@ import {
 	useAction,
 	useHeld,
 	useMe,
+	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import styles from "./controls.module.css";
 import markerStyles from "./markers.module.css";
 import { Markers } from "./markers.tsx";
+import { messages } from "./messages.ts";
 import { Steering } from "./own.ts";
 import { steering } from "./plugin.ts";
 import { settings } from "./settings.tsx";
@@ -54,6 +56,7 @@ function Queued(params: { session: SessionId; conversation: ConversationKey }) {
 
 type Params = { session: SessionId; conversation: ConversationKey };
 function Controls({ params, person, view }: { params: Params; person: PersonId; view: View }) {
+	const { t } = useMessages(messages);
 	const live = view.docs["pi.live"];
 	const task = target(live?.run, live?.runFailure);
 	const inbox = view.docs["pi.inbox"]?.items ?? [];
@@ -62,7 +65,7 @@ function Controls({ params, person, view }: { params: Params; person: PersonId; 
 	return (
 		<>
 			<template ref={anchor} className={markerStyles.anchor} />
-			{chatWarning && <output className={styles.notice}>Désactive le mode chat pour envoyer à Pi.</output>}
+			{chatWarning && <output className={styles.notice}>{t("chatWarning")}</output>}
 			{task && item && live ? (
 				<Force
 					key={`${task}/${item.id}`}
@@ -96,6 +99,7 @@ function Force({
 	calls: ReturnType<typeof protectedCalls>;
 	plan: Plan | undefined;
 }) {
+	const { t } = useMessages(messages);
 	const remote = useHeld(Steering, params, NO_READ);
 	const access = remote.kind === "ready" ? remote.held.can.stop : undefined;
 	const action = useAction(access);
@@ -125,26 +129,22 @@ function Force({
 		return () => observer.disconnect();
 	}, [enabled, params.conversation, item]);
 	const [asking, setAsking] = useState<string>();
-	const [notice, setNotice] = useState("");
+	const [notice, setNotice] = useState<"changed" | "paused">();
 	const handled = useRef(false);
 	const signature = JSON.stringify([queue, calls]);
 	const sensitive = calls.length > 0 || other;
-	const amount = queue.length > 1 ? `Forcer les ${queue.length} messages` : "Forcer maintenant";
+	const amount = queue.length > 1 ? t("forceGroup", queue.length) : t("forceNow");
 	const names = [...new Set(calls.map((c) => c.name))].join(", ");
-	const warning = [
-		calls.length ? `Outil en cours : ${names}. Les effets déjà produits ne seront pas annulés.` : "",
-		other ? "La file contient aussi un suivi ou un message d’un autre participant." : "",
-	]
+	const warning = [calls.length ? t("toolWarning", names) : "", other ? t("queueWarning") : ""]
 		.filter(Boolean)
 		.join(" ");
 	async function start(confirmed: boolean) {
 		if (!access || action.pending || (sensitive && !confirmed)) return;
-		setNotice("");
+		setNotice(undefined);
 		const result = await action.run((ctx) =>
 			access.force({ item, task, queue, confirmed: confirmed ? calls.map((c) => c.key) : [] }, ctx),
 		);
-		if (result.kind === "done" && result.value === "changed")
-			setNotice("La file ou l’outil a changé. Vérifie avant de réessayer.");
+		if (result.kind === "done" && result.value === "changed") setNotice("changed");
 	}
 	function press() {
 		handled.current = true;
@@ -157,7 +157,7 @@ function Force({
 		const root = (toolbar ?? fallback.current)?.closest("[data-attach-drop]");
 		if (document.hidden || !root?.getClientRects().length) return;
 		if (sensitive && !plan.shortcut) {
-			setNotice("Forçage automatique suspendu. Clique sur l’éclair pour confirmer.");
+			setNotice("paused");
 			return;
 		}
 		press();
@@ -169,8 +169,8 @@ function Force({
 	}, [enabled, plan]);
 	if (remote.kind === "failed") return <span role="alert">{remote.error}</span>;
 	if (!access) return null;
-	const label = action.pending ? "Interruption…" : amount;
-	const hint = sensitive ? warning : "Interrompre la réponse et reprendre avec les messages en attente";
+	const label = action.pending ? t("interrupting") : amount;
+	const hint = sensitive ? warning : t("hint");
 	const icon = action.pending ? <span className={styles.spinner} aria-hidden="true" /> : <BoltIcon />;
 	return (
 		<>
@@ -215,7 +215,7 @@ function Force({
 			{asking === signature && sensitive && (
 				<ConfirmSheet
 					data={{ "data-steering-confirm": "" }}
-					title="Interrompre la tâche en cours ?"
+					title={t("confirmTitle")}
 					text={warning}
 					act={amount}
 					onClose={() => setAsking(undefined)}
@@ -224,7 +224,7 @@ function Force({
 			)}
 			{notice && (
 				<output className={styles.notice} data-steering-notice="">
-					{notice}
+					{t(notice)}
 				</output>
 			)}
 			{action.error && <span role="alert">{action.error}</span>}

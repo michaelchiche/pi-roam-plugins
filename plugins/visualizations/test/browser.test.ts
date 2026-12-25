@@ -21,34 +21,34 @@ import {
 import { visualizationsPlugin } from "../plugin.ts";
 
 const shortBar =
-	'{"type":"bar","x":"Étape","y":"Durée (s)","data":[{"Étape":"Lecture","Durée (s)":4},{"Étape":"Analyse","Durée (s)":12},{"Étape":"Validation","Durée (s)":7}]}';
+	'{"type":"bar","x":"Stage","y":"Duration (s)","data":[{"Stage":"Build","Duration (s)":4},{"Stage":"Test","Duration (s)":12},{"Stage":"Deploy","Duration (s)":7}]}';
 const answer = [
-	"Voici les **deux rendus** dans la conversation.",
-	"```d2\ndirection: right\nLecture -> Analyse -> Validation\n```",
-	"Un graphique de démonstration, avec des données fictives.",
+	"The **release pipeline** has three stages.",
+	"```d2\ndirection: right\nBuild -> Test -> Deploy\n```",
+	"The test stage takes the longest in this example (fictional data).",
 	`\`\`\`flint\n${shortBar}\n\`\`\``,
-	"Le texte continue après le graphique.",
-	"```ts\nconst x = 1;\n```",
+	"The pipeline version is set in TypeScript:",
+	"```ts\nconst version = 1;\n```",
 ].join("\n\n");
 
 const recovery = [
-	"Deux sources invalides puis un diagramme valide.",
-	"```d2\nInvalide: {\n```",
+	"Two invalid blocks followed by a valid diagram.",
+	"```d2\nInvalid: {\n```",
 	'```flint\n{"data":{"url":"https://example.invalid/data.json"}}\n```',
-	"```d2\ndirection: down\nJira -> Code\nJira -> Interface\nCode -> Synthèse\nInterface -> Synthèse\nSynthèse -> Validation\n```",
+	"```d2\ndirection: down\nJira -> Code\nJira -> Interface\nCode -> Review\nInterface -> Review\nReview -> Deploy\n```",
 ].join("\n\n");
 
 const packages = {
 	visualizations: [],
-	d2: ["hermes-visualizations", "@kurkle/color"],
+	d2: ["satochiche-visualizations", "@kurkle/color"],
 	flint: [
-		"hermes-visualizations",
+		"satochiche-visualizations",
 		"chart.js",
 		"@kurkle/color",
 		"flint-chart/package.json",
 		"flint-chart/dist/chartjs",
 	],
-	annotations: ["hermes-visualizations"],
+	annotations: ["satochiche-visualizations"],
 };
 async function setup(
 	t: TestContext,
@@ -58,7 +58,7 @@ async function setup(
 	const plugins: string[] = [];
 	for (const plugin of enabled) {
 		const root = join(import.meta.dirname, "..", "..", plugin);
-		const fixture = await mkdtemp(join(tmpdir(), `hermes-${plugin}-`));
+		const fixture = await mkdtemp(join(tmpdir(), `satochiche-${plugin}-`));
 		t.after(() => rm(fixture, { recursive: true, force: true }));
 		for (const name of await readdir(root))
 			if (/\.(ts|tsx|css|json)$/.test(name)) await copyFile(join(root, name), join(fixture, name));
@@ -89,7 +89,7 @@ async function scriptedSession(page: Awaited<ReturnType<typeof setup>>, script: 
 			SessionWorkspace,
 			{
 				workspace: pi,
-				name: "Rendu intégré",
+				name: "Release pipeline",
 				by: { kind: "person", person: by.person },
 				input: {
 					shared: false,
@@ -121,7 +121,7 @@ it(
 							conversation: ROOT_MAIN,
 							author: { kind: "plugin", plugin: visualizationsPlugin.name, name: "Test" },
 							requestId,
-							text: "Affiche le diagramme et le graphique.",
+							text: "Show the release pipeline and the time spent at each stage.",
 							whenBusy: "followUp",
 						},
 						ctx,
@@ -131,26 +131,28 @@ it(
 			const ready = `document.querySelector('[data-status="image"] img')?.naturalWidth>0 && document.querySelector('[data-status="chart"] canvas')?.width>100`;
 			await browser.wait(`document.querySelector('[data-transcript-answer-foot]')`);
 			assert.ok(
-				await browser.evaluate(`!!document.querySelector('[data-hermes-visual]')`),
+				await browser.evaluate(`!!document.querySelector('[data-satochiche-visual]')`),
 				"No visual portal in the answer",
 			);
-			await browser.wait(`(${ready}) || document.querySelector('[data-hermes-visual][data-status="error"]')`);
+			await browser.wait(`(${ready}) || document.querySelector('[data-satochiche-visual][data-status="error"]')`);
 			assert.ok(await browser.evaluate(ready), await browser.text('article[data-transcript-answer="final"]'));
 			await browser.evaluate(
 				`document.querySelector("[data-transcript-answer=final]").scrollIntoView({block:"start"})`,
 			);
 			assert.equal(await browser.evaluate(`!!document.querySelector('[data-annotate]')`), false);
-			await browser.screenshot(join(SHOTS, "hermes-viz-dark.png"));
+			assert.equal(await browser.text('[data-satochiche-visual="flint"] summary'), "Show data · 3");
+			assert.equal(await browser.evaluate(`document.querySelector('[data-status="image"] img').alt`), "D2 diagram");
+			await browser.screenshot(join(SHOTS, "satochiche-viz-dark.png"));
 			assert.ok(
 				await browser.evaluate(
-					`(()=>{const c=document.querySelector('[data-hermes-visual] canvas');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(value=>value!==0)})()`,
+					`(()=>{const c=document.querySelector('[data-satochiche-visual] canvas');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(value=>value!==0)})()`,
 				),
 			);
 			assert.equal(
 				await browser.evaluate(
 					`Array.from(document.querySelectorAll('pre code')).filter(e=>e.getBoundingClientRect().width>0).map(e=>e.textContent).join('')`,
 				),
-				"const x = 1;",
+				"const version = 1;",
 			);
 			// The transcript can re-anchor a few frames after the source expands or folds.
 			// settled() checks occlusion and opacity, not a moving hit target between mouse-down and mouse-up.
@@ -169,22 +171,24 @@ it(
 				await browser.settled(selector);
 				await browser.click(selector);
 			};
-			await clickStable('[data-hermes-visual="d2"] button[aria-expanded]');
+			await clickStable('[data-satochiche-visual="d2"] button[aria-expanded]');
 			await browser.wait(`document.querySelector('pre code').getBoundingClientRect().width>0`);
 			// Expanding the native snippet moves the transcript. Use the focused button rather
 			// than racing the scroll anchoring with a second pointer click.
 			assert.equal(await browser.evaluate(`document.activeElement?.getAttribute("aria-expanded")`), "true");
 			await browser.enter();
-			await browser.wait(`document.querySelector('[data-hermes-visual="d2"][data-preview]')`);
-			await clickStable('[data-hermes-visual="d2"] button[aria-haspopup]');
-			await browser.wait(`document.querySelector('[data-hermes-visual="d2"] dialog[open]')`);
-			await browser.screenshot(join(SHOTS, "hermes-viz-zoom.png"));
+			await browser.wait(`document.querySelector('[data-satochiche-visual="d2"][data-preview]')`);
+			await clickStable('[data-satochiche-visual="d2"] button[aria-haspopup]');
+			await browser.wait(`document.querySelector('[data-satochiche-visual="d2"] dialog[open]')`);
+			await browser.screenshot(join(SHOTS, "satochiche-viz-zoom.png"));
 			await browser.escape();
-			await browser.wait(`!document.querySelector('[data-hermes-visual] dialog[open]')`);
-			await clickStable('[data-hermes-visual="flint"] summary');
-			await browser.wait(`document.querySelector('[data-hermes-visual] details[open] tbody tr')`);
+			await browser.wait(`!document.querySelector('[data-satochiche-visual] dialog[open]')`);
+			await clickStable('[data-satochiche-visual="flint"] summary');
+			await browser.wait(`document.querySelector('[data-satochiche-visual] details[open] tbody tr')`);
 			assert.equal(
-				await browser.evaluate(`document.querySelectorAll('[data-hermes-visual] details[open] tbody tr').length`),
+				await browser.evaluate(
+					`document.querySelectorAll('[data-satochiche-visual] details[open] tbody tr').length`,
+				),
 				3,
 			);
 			await browser.size(PHONE);
@@ -195,26 +199,30 @@ it(
 				`document.querySelector("[data-transcript-answer=final]").scrollIntoView({block:"start"})`,
 			);
 			await browser.evaluate(`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))`);
-			await browser.evaluate(`document.querySelector('[data-hermes-visual="d2"]').scrollIntoView({block:"center"})`);
-			await browser.screenshot(join(SHOTS, "hermes-viz-mobile.png"));
-			assert.equal(await browser.evaluate(`document.querySelectorAll('[data-hermes-visual]').length`), 2);
+			await browser.evaluate(
+				`document.querySelector('[data-satochiche-visual="d2"]').scrollIntoView({block:"center"})`,
+			);
+			await browser.screenshot(join(SHOTS, "satochiche-viz-mobile.png"));
+			assert.equal(await browser.evaluate(`document.querySelectorAll('[data-satochiche-visual]').length`), 2);
 			assert.ok(
 				await browser.evaluate(
-					`Array.from(document.querySelectorAll('[data-hermes-visual]')).every(node=>node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().width<=innerWidth)`,
+					`Array.from(document.querySelectorAll('[data-satochiche-visual]')).every(node=>node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().width<=innerWidth)`,
 				),
 			);
 			// Even after a malformed document the next block still renders, on a fresh worker.
 			await ask("second");
 			await browser.wait(
-				`document.querySelectorAll('[data-hermes-visual]').length===5 && !document.querySelector('[data-hermes-visual][data-status="pending"]')`,
+				`document.querySelectorAll('[data-satochiche-visual]').length===5 && !document.querySelector('[data-satochiche-visual][data-status="pending"]')`,
 			);
 			assert.deepEqual(
-				await browser.evaluate(`Array.from(document.querySelectorAll('[data-hermes-visual]'),v=>v.dataset.status)`),
+				await browser.evaluate(
+					`Array.from(document.querySelectorAll('[data-satochiche-visual]'),v=>v.dataset.status)`,
+				),
 				["image", "chart", "error", "error", "image"],
 			);
 			assert.ok(
 				await browser.evaluate(
-					`Array.from(document.querySelectorAll('[data-hermes-visual][data-status="error"]')).every(el=>el.parentElement.querySelector('code').getBoundingClientRect().width>0)`,
+					`Array.from(document.querySelectorAll('[data-satochiche-visual][data-status="error"]')).every(el=>el.parentElement.querySelector('code').getBoundingClientRect().width>0)`,
 				),
 			);
 			assert.equal(
@@ -224,19 +232,19 @@ it(
 				0,
 			);
 			await browser.evaluate(
-				`document.querySelectorAll('[data-hermes-visual]')[4].scrollIntoView({block:"center"})`,
+				`document.querySelectorAll('[data-satochiche-visual]')[4].scrollIntoView({block:"center"})`,
 			);
-			await browser.screenshot(join(SHOTS, "hermes-viz-recovery.png"));
-			const broken = '[data-hermes-visual="flint"][data-status="error"]';
+			await browser.screenshot(join(SHOTS, "satochiche-viz-recovery.png"));
+			const broken = '[data-satochiche-visual="flint"][data-status="error"]';
 			await browser.evaluate(`document.querySelector('${broken} button').click()`);
 			await browser.wait(
-				`document.querySelector('${broken} output')?.textContent.includes('Texte absent ou trop long')`,
+				`document.querySelector('${broken} output')?.textContent.includes('Text is missing or too long')`,
 			);
 			assert.deepEqual(browser.errors, []);
 		} catch (e) {
 			console.log(browser.console.slice(-12));
 			console.log((await browser.text("body")).slice(-980));
-			await browser.screenshot(join(SHOTS, "hermes-viz-failure.png"));
+			await browser.screenshot(join(SHOTS, "satochiche-viz-failure.png"));
 			throw e;
 		} finally {
 			await page.close(context);
@@ -251,14 +259,15 @@ it(
 		const page = await setup(t);
 		const { browser: b, server } = page;
 		try {
-			const source = 'direction: right\nstart: "Lire\\nle diff" {style.fill: "#dbeafe"}\nstart -> Vérifier -> Fin';
-			const text = answer.replace("direction: right\nLecture -> Analyse -> Validation", source);
-			const { pi, session } = await scriptedSession(page, [text, "Bien reçu."]);
+			const source =
+				'direction: right\nstart: "Review\\nthe diff" {style.fill: "#dbeafe"}\nstart -> Verify -> Merge';
+			const text = answer.replace("direction: right\nBuild -> Test -> Deploy", source);
+			const { pi, session } = await scriptedSession(page, [text, "Got it."]);
 			const here = `/w/${pi}/${session}?app=pi.coding.app`;
 			await page.open(here);
-			await b.type("[data-message]", "Un message de départ.");
+			await b.type("[data-message]", "Show me the review process.");
 			await b.click("[data-composer-send]");
-			const d2 = '[data-hermes-visual="d2"]';
+			const d2 = '[data-satochiche-visual="d2"]';
 			const board = "[data-review] button:has(canvas)";
 			const draft = `document.querySelector('[data-message]')?.innerText`;
 			const mentions = `document.querySelectorAll('[data-message] [data-mention-type="pi.files.file"]').length`;
@@ -279,11 +288,11 @@ it(
 			const svg = await b.evaluate<string>(
 				`decodeURIComponent(document.querySelector('${d2} img').src.split(',')[1])`,
 			);
-			assert.match(svg, /<text [^>]*fill="#1E1E2E"[^>]*>[^<]*<tspan[^>]*>Lire/);
+			assert.match(svg, /<text [^>]*fill="#1E1E2E"[^>]*>[^<]*<tspan[^>]*>Review/);
 			assert.match(svg, /fill="#dbeafe"/);
-			assert.equal(await b.text(`${d2} button[aria-expanded]`), "Voir le code");
-			await b.type("[data-message]", "À garder.");
-			assert.equal(await b.evaluate(draft), "À garder.");
+			assert.equal(await b.text(`${d2} button[aria-expanded]`), "Show code");
+			await b.type("[data-message]", "My notes.");
+			assert.equal(await b.evaluate(draft), "My notes.");
 			await b.call("Input.dispatchKeyEvent", {
 				type: "keyDown",
 				key: "a",
@@ -303,12 +312,12 @@ it(
 			await b.wait(`document.querySelector('${board}')?.clientWidth>180`);
 			assert.equal(await b.evaluate(`document.querySelector('[data-prepare]').disabled`), true);
 			await b.click(board);
-			await b.type('[data-note="1"]', "Agrandir le texte.");
+			await b.type('[data-note="1"]', "Increase the font size.");
 			const box = await b.box(board);
 			await b.drag('[data-pin="1"]', box.x + box.width * 0.23, box.y + box.height * 0.32);
 			await b.click(board);
-			await b.type('[data-note="2"]', "Modifier la couleur.");
-			await b.click('[aria-label="Voir le repère 2"]');
+			await b.type('[data-note="2"]', "Change the color.");
+			await b.click('[aria-label="Show pin 2"]');
 			for (const type of ["keyDown", "keyUp"])
 				await b.call("Input.dispatchKeyEvent", {
 					type,
@@ -317,25 +326,25 @@ it(
 					windowsVirtualKeyCode: 39,
 				});
 			await snap("desktop");
-			assert.equal(await b.evaluate(draft), "À garder.");
+			assert.equal(await b.evaluate(draft), "My notes.");
 			await b.click("[data-review] fieldset button:first-child");
 			await b.click("[data-prepare]");
 			await b.wait(`${mentions}===1`);
 			const value = await b.evaluate<string>(draft);
-			assert.match(value, /^À garder\.\nDiagramme D2/);
-			assert.match(value, /1\. \((1|2)\d %, \d+ %\) Agrandir le texte\./);
-			assert.match(value, /2\. \(51 %, 50 %\) Modifier la couleur\./);
-			assert.match(value, /d2-annote\.png/);
+			assert.match(value, /^My notes\.\nD2 diagram/);
+			assert.match(value, /1\. \((1|2)\d%, \d+%\) Increase the font size\./);
+			assert.match(value, /2\. \(51%, 50%\) Change the color\./);
+			assert.match(value, /d2-annotated\.png/);
 			await snap("here");
 			// The dialog survives rotation, cancellation and another click on a different kind of visual.
 			await b.size(PHONE);
 			await b.colorScheme("light");
 			await b.reload();
 			await waitImage();
-			await b.click('[data-hermes-visual="flint"] [data-annotate]');
+			await b.click('[data-satochiche-visual="flint"] [data-annotate]');
 			await b.wait(`document.querySelector('${board}')?.clientWidth>180`);
 			await b.click(board);
-			await b.type('[data-note="1"]', "Un graphique.");
+			await b.type('[data-note="1"]', "Check the chart labels.");
 			await snap("mobile");
 			for (const [width, height] of [
 				[320, 480],
@@ -365,8 +374,8 @@ it(
 			);
 			await b.escape();
 			await b.click("[data-continue]");
-			assert.equal(await b.evaluate(`document.querySelector('[data-note="1"]').value`), "Un graphique.");
-			await b.click('[aria-label="Supprimer le repère 1"]');
+			assert.equal(await b.evaluate(`document.querySelector('[data-note="1"]').value`), "Check the chart labels.");
+			await b.click('[aria-label="Delete pin 1"]');
 			await b.escape();
 			await b.wait(`!document.querySelector('[data-review]')`);
 			assert.equal(await b.evaluate(draft), value);
@@ -374,7 +383,7 @@ it(
 			await b.click(`${d2} [data-annotate]`);
 			await b.wait(`document.querySelector('${board}')?.clientWidth>180`);
 			await b.click(board);
-			await b.type('[data-note="1"]', "Contraste à revoir.");
+			await b.type('[data-note="1"]', "Improve the contrast.");
 			await b.click("[data-prepare]");
 			await b.wait(
 				`!location.pathname.endsWith('${session}') && !document.querySelector('[data-review]') && ${mentions}===2`,
@@ -389,10 +398,10 @@ it(
 			await b.reload();
 			await b.wait(`${mentions}===2`);
 			const copied = await b.evaluate<string>(draft);
-			assert.match(copied, /Contraste à revoir\./);
-			assert.match(copied, /d2-annote\.png/);
-			assert.match(copied, /diagramme\.d2/);
-			assert.doesNotMatch(copied, /À garder|Agrandir|Un graphique|Modifier la couleur/);
+			assert.match(copied, /Improve the contrast\./);
+			assert.match(copied, /d2-annotated\.png/);
+			assert.match(copied, /diagram\.d2/);
+			assert.doesNotMatch(copied, /My notes|Increase|Check the chart labels|Change the color/);
 			assert.equal(
 				await b.evaluate(`document.querySelectorAll('[data-transcript-user], [data-transcript-answer]').length`),
 				0,
@@ -401,7 +410,7 @@ it(
 			// Only this explicit test click sends anything; the provider is the isolated Pi fixture's faux-1.
 			await b.click("[data-composer-send]");
 			await b.wait(
-				`document.querySelector('[data-transcript-answer="final"]') && !document.querySelector('[data-hermes-visual][data-status=pending]')`,
+				`document.querySelector('[data-transcript-answer="final"]') && !document.querySelector('[data-satochiche-visual][data-status=pending]')`,
 			);
 			await twoFrames();
 			await b.click("[data-mention-look]");
@@ -439,7 +448,7 @@ it(
 		const page = await setup(t, ["annotations"], true);
 		const { browser: b } = page;
 		try {
-			const { pi, session } = await scriptedSession(page, [callAnswer("gallery", {}), "Deux images fictives."]);
+			const { pi, session } = await scriptedSession(page, [callAnswer("gallery", {}), "Two sample images."]);
 			const home = `/w/${pi}/${session}?app=pi.coding.app`;
 			await page.open(home);
 			await b.type("[data-message]", "Images");
@@ -470,14 +479,14 @@ it(
 					await b.wait(`!document.querySelector('[data-review]')`);
 				}
 			}
-			await b.type('[data-note="1"]', "Un commentaire général.");
+			await b.type('[data-note="1"]', "A general comment.");
 			await b.click("[data-review] fieldset button:first-child");
 			await b.click("[data-prepare]");
 			await b.wait(`document.querySelector('[data-message] [data-mention-type="pi.files.file"]')`);
 			const value = await b.text("[data-message]");
-			assert.match(value, /Image · Commentaire/);
-			assert.match(value, /Un commentaire général\./);
-			assert.match(value, /image-annote\.png/);
+			assert.match(value, /Image · Comment/);
+			assert.match(value, /A general comment\./);
+			assert.match(value, /image-annotated\.png/);
 			assert.deepEqual(b.errors, []);
 		} finally {
 			await page.close(context);
@@ -490,28 +499,28 @@ for (const engine of ["d2", "flint"] as const) {
 		const page = await setup(t, ["visualizations", engine]);
 		const { browser: b } = page;
 		try {
-			const many = Array.from({ length: 150 }, (_, i) => ({ x: `Étape ${i}`, y: i }));
+			const many = Array.from({ length: 150 }, (_, i) => ({ x: `Stage ${i}`, y: i }));
 			const sample =
 				engine === "flint"
 					? answer.replace(shortBar, JSON.stringify({ type: "bar", x: "x", y: "y", data: many }))
 					: answer;
 			const { pi, session } = await scriptedSession(page, [sample]);
 			await page.open(`/w/${pi}/${session}?app=pi.coding.app`);
-			await b.type("[data-message]", "Rendu");
+			await b.type("[data-message]", "Show the preview.");
 			await b.click("[data-composer-send]");
-			await b.wait(`document.querySelector('[data-hermes-visual="${engine}"][data-preview]')`);
-			assert.equal(await b.evaluate(`document.querySelectorAll('[data-hermes-visual]').length`), 1);
+			await b.wait(`document.querySelector('[data-satochiche-visual="${engine}"][data-preview]')`);
+			assert.equal(await b.evaluate(`document.querySelectorAll('[data-satochiche-visual]').length`), 1);
 			const native = await b.evaluate<string[]>(
 				`Array.from(document.querySelectorAll('pre code')).filter(el=>el.getClientRects().length).map(el=>el.textContent)`,
 			);
 			assert.equal(native.length, 2);
-			assert.match(native[0], engine === "d2" ? /"type":"bar"/ : /Lecture -> Analyse/);
-			assert.equal(native[1], "const x = 1;");
+			assert.match(native[0], engine === "d2" ? /"type":"bar"/ : /Build -> Test/);
+			assert.equal(native[1], "const version = 1;");
 			if (engine === "flint") {
-				assert.match(await b.text('[data-hermes-visual="flint"] output'), /Graphique partiel.*sur 150/);
+				assert.match(await b.text('[data-satochiche-visual="flint"] output'), /Partial chart.*of 150/);
 				await b.screenshot(join(SHOTS, "flint-overflow.png"));
-				await b.click('[data-hermes-visual="flint"] summary');
-				await b.wait(`document.querySelectorAll('[data-hermes-visual="flint"] tbody tr').length === 150`);
+				await b.click('[data-satochiche-visual="flint"] summary');
+				await b.wait(`document.querySelectorAll('[data-satochiche-visual="flint"] tbody tr').length === 150`);
 			}
 			assert.deepEqual(b.errors, []);
 		} finally {

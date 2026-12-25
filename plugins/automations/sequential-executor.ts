@@ -10,7 +10,7 @@ export interface SequentialPort extends SessionPort {
 }
 
 function failed(run: Run, error: unknown) {
-	fail(run, error instanceof Error ? error.message.slice(0, 500) : "Session indisponible.", Date.now(), false);
+	fail(run, error instanceof Error ? error.message.slice(0, 500) : "Session unavailable.", Date.now(), false);
 }
 
 async function advance(run: Run, io: SequentialPort): Promise<Dispatch | undefined> {
@@ -24,7 +24,7 @@ async function advance(run: Run, io: SequentialPort): Promise<Dispatch | undefin
 		const text = render(run.flow, run.index, run.params, run.output);
 		// Running reserves this attempt. After a restart, observe it rather than submitting it again.
 		run.status = "running";
-		run.log.push(`Étape ${run.index + 1} · Envoi ${run.attempt} réservé`);
+		run.log.push(`Step ${run.index + 1} · Send attempt ${run.attempt} reserved`);
 		return async () => {
 			try {
 				await io.send(run.index, run.session, text);
@@ -36,7 +36,7 @@ async function advance(run: Run, io: SequentialPort): Promise<Dispatch | undefin
 	const answer = await io.answer(run.index, run.session);
 	if (answer.state === "working") return;
 	if (answer.state === "answered") answered(run, answer.text, Date.now());
-	else fail(run, "Session inactive sans réponse attribuable à cette étape.", Date.now(), true);
+	else fail(run, "Session inactive with no reply attributable to this step.", Date.now(), true);
 }
 
 export async function executeSequential(run: Run, io: SequentialPort, shutdown?: AbortSignal) {

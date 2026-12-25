@@ -13,8 +13,8 @@ export type Group = "decide" | "readGroup" | "history";
 export type Page = Static<typeof RequestInboxPage>;
 
 // Only known informational requests move below the decisions. Unknown plugins may require a reply.
-const reportType = "hermes.reports.report";
-const alertType = "hermes.reports.alert";
+const reportType = "satochiche.reports.report";
+const alertType = "satochiche.reports.alert";
 export function isReport({ type }: Pick<RequestView, "type">) {
 	return type === reportType || type === alertType;
 }
@@ -31,7 +31,7 @@ export function reportInfo(row: RequestView) {
 	if (row.type === alertType) return { alert: true, summary: "" };
 	if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
 	return {
-		alert: typeof input.heading === "string" && /(?:^|·\s*)Alerte$/.test(input.heading),
+		alert: typeof input.heading === "string" && /(?:^|·\s*)Alerte?$/.test(input.heading),
 		summary: typeof input.summary === "string" ? input.summary.trim() : "",
 	};
 }
@@ -43,7 +43,7 @@ export function source(row: RequestView, global: string, report: string) {
 	return place === global ? who : `${place} · ${who}`;
 }
 export function normalize(value: string) {
-	return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("fr").trim();
+	return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 }
 export function matches(row: RequestView, name: string, query: string) {
 	return (
@@ -106,7 +106,7 @@ export async function collect(read: (after?: RequestId) => Promise<Page>, keepRo
 		}
 		after = page.next;
 		if (after !== undefined) {
-			if (cursors.has(after)) throw new Error("Curseur Inbox déjà parcouru");
+			if (cursors.has(after)) throw new Error("Repeated inbox cursor");
 			cursors.add(after);
 		}
 	} while (after !== undefined && active());

@@ -165,7 +165,7 @@ it("keeps independent world positions through cached renders, ignores offsets on
 	assert.deepEqual(next.nodes[1], moved.nodes[1]);
 	assert.equal(next.nodes[3].x, base.nodes[3].x - 282);
 	f.steps[2].offset = { x: 2001, y: 0 };
-	await assert.rejects(layout(f, false, false, signal), /Position/);
+	await assert.rejects(layout(f, false, false, signal), /position/);
 	assert.deepEqual(calls, ["init", "compile", "render", "render", "render"]);
 	const vertical = await layout(f, true, false, signal);
 	const plain = await layout(flow(1, 2, 1), true, false, signal);

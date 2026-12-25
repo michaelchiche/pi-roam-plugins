@@ -11,14 +11,17 @@ import web from "../web.tsx";
 let page: PageStandIns;
 let replies: { text: string }[];
 const input = {
-	question: "Quel format ?",
-	options: [{ label: "Note", description: "Une page" }, { label: "Diaporama" }],
+	question: "Which format?",
+	options: [{ label: "Note", description: "One page" }, { label: "Slides" }],
 };
 let restoreDialog: () => void;
 beforeEach(async () => {
 	replies = [];
 	page = await pageStandIns(
-		{ builtIns: ["things", "transcript", "mentions", "preferences"], facets: [{ name: "hermes.ask", facet: web }] },
+		{
+			builtIns: ["things", "transcript", "mentions", "preferences"],
+			facets: [{ name: "satochiche.ask", facet: web }],
+		},
 		context,
 	);
 	// jsdom lacks the modal dialog methods. Native focus and geometry are checked in Chromium.
@@ -83,7 +86,7 @@ it("sends a label in one click, not its description", async () => {
 });
 it("always accepts a typed alternative with Enter, but not a blank one", async () => {
 	render({ compact: false });
-	const field = await page.screen.findByRole("textbox", { name: "Autre option" });
+	const field = await page.screen.findByRole("textbox", { name: "Another option" });
 	await page.user.type(field, "   {Enter}");
 	assert.deepEqual(replies, []);
 	await page.user.type(field, "Audio  {Enter}");
@@ -91,18 +94,18 @@ it("always accepts a typed alternative with Enter, but not a blank one", async (
 });
 it("offers only text when the option list is empty", async () => {
 	render({ input: { ...input, options: [] } });
-	await page.user.type(await page.screen.findByRole("textbox"), "Autre");
-	await page.user.click(page.screen.getByRole("button", { name: "Envoyer" }));
-	assert.deepEqual(replies, [{ text: "Autre" }]);
+	await page.user.type(await page.screen.findByRole("textbox"), "Other");
+	await page.user.click(page.screen.getByRole("button", { name: "Send" }));
+	assert.deepEqual(replies, [{ text: "Other" }]);
 });
 it("submits all selections in display order plus optional text", async () => {
 	render({ input: { ...input, multi: true } });
-	await page.user.click(await page.screen.findByRole("checkbox", { name: "Diaporama" }));
+	await page.user.click(await page.screen.findByRole("checkbox", { name: "Slides" }));
 	await page.user.click(page.screen.getByRole("checkbox", { name: /^Note/ }));
 	await page.user.type(page.screen.getByRole("textbox"), "Audio");
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Valider" }));
-	assert.deepEqual(replies, [{ text: "Note\nDiaporama\nAudio" }]);
+	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
+	assert.deepEqual(replies, [{ text: "Note\nSlides\nAudio" }]);
 });
 for (const state of [{ status: "resolved" as const }, { canAnswer: false }]) {
 	it(`renders a read-only reply: ${JSON.stringify(state)}`, async () => {
@@ -122,21 +125,21 @@ it("shows a retryable failure and keeps the draft", async () => {
 	render({ failed: true, draft: { text: "Audio" } });
 	await page.screen.findByRole("alert");
 	assert.ok(page.screen.getByDisplayValue("Audio"));
-	await page.user.click(page.screen.getByRole("button", { name: "Envoyer" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Send" }));
 	assert.deepEqual(replies, [{ text: "Audio" }]);
 });
 
-const logo = { src: "data:image/png;base64,AAAA", alt: "Le symbole bleu" };
-const visual = { ...input, options: [{ label: "Logo", image: logo }, { label: "Sans logo" }] };
+const logo = { src: "data:image/png;base64,AAAA", alt: "The blue symbol" };
+const visual = { ...input, options: [{ label: "Logo", image: logo }, { label: "No logo" }] };
 
 it("opens a single image without navigation or voting, then sends only the label", async () => {
 	render({ input: visual });
 	const thumb = await page.screen.findByRole("img", { name: logo.alt });
 	await page.user.click(thumb);
-	const modal = within(page.screen.getByRole("dialog", { name: "Galerie d’images" }));
+	const modal = within(page.screen.getByRole("dialog", { name: "Image gallery" }));
 	assert.equal(modal.getByRole("img", { name: logo.alt }).getAttribute("src"), logo.src);
 	assert.equal(modal.getAllByRole("button").length, 1);
-	await page.user.click(modal.getByRole("button", { name: "Fermer" }));
+	await page.user.click(modal.getByRole("button", { name: "Close" }));
 	assert.equal(page.screen.queryByRole("dialog"), null);
 	assert.deepEqual(replies, []);
 	await page.user.click(page.screen.getByRole("button", { name: "Logo" }));
@@ -144,64 +147,64 @@ it("opens a single image without navigation or voting, then sends only the label
 });
 
 it("opens the clicked Inbox image and cycles only through illustrated choices without losing the draft", async () => {
-	const option = (label: string) => ({ label, image: { ...logo, alt: `Aperçu ${label}` } });
+	const option = (label: string) => ({ label, image: { ...logo, alt: `Preview ${label}` } });
 	render({
 		compact: false,
-		input: { ...input, options: [option("Bleu"), { label: "Autre" }, option("Ciel"), option("Nuit")] },
+		input: { ...input, options: [option("Blue"), { label: "Other" }, option("Sky"), option("Night")] },
 	});
-	await page.user.type(await page.screen.findByRole("textbox"), "Ma réponse");
-	await page.user.click(page.screen.getByRole("img", { name: "Aperçu Ciel" }));
+	await page.user.type(await page.screen.findByRole("textbox"), "My reply");
+	await page.user.click(page.screen.getByRole("img", { name: "Preview Sky" }));
 	const modal = within(page.screen.getByRole("dialog"));
 	const check = (name: string, number: number) => {
-		assert.equal(modal.getByRole("img").getAttribute("alt"), `Aperçu ${name}`);
+		assert.equal(modal.getByRole("img").getAttribute("alt"), `Preview ${name}`);
 		assert.ok(modal.getByText(`${number} / 3`));
 	};
-	check("Ciel", 2);
-	await page.user.click(modal.getByRole("button", { name: "Image suivante" }));
-	check("Nuit", 3);
+	check("Sky", 2);
+	await page.user.click(modal.getByRole("button", { name: "Next image" }));
+	check("Night", 3);
 	await page.user.keyboard("{ArrowRight}");
-	check("Bleu", 1);
+	check("Blue", 1);
 	await page.user.keyboard("{ArrowLeft}");
-	check("Nuit", 3);
+	check("Night", 3);
 	fireEvent.error(modal.getByRole("img"));
-	await modal.findByText(/Aperçu indisponible : Aperçu Nuit/);
-	await page.user.click(modal.getByRole("button", { name: "Image précédente" }));
-	check("Ciel", 2);
-	await page.user.click(modal.getByRole("button", { name: "Fermer" }));
-	assert.ok(page.screen.getByDisplayValue("Ma réponse"));
+	await modal.findByText(/Preview unavailable: Preview Night/);
+	await page.user.click(modal.getByRole("button", { name: "Previous image" }));
+	check("Sky", 2);
+	await page.user.click(modal.getByRole("button", { name: "Close" }));
+	assert.ok(page.screen.getByDisplayValue("My reply"));
 	assert.deepEqual(replies, []);
 });
 
 it("keeps multi-selection independent of zoom, even alongside plain options", async () => {
 	render({ input: { ...visual, multi: true }, compact: false });
-	await page.user.click(await page.screen.findByRole("checkbox", { name: "Sans logo" }));
+	await page.user.click(await page.screen.findByRole("checkbox", { name: "No logo" }));
 	await page.user.click(page.screen.getByRole("img"));
-	await page.user.click(page.screen.getByRole("button", { name: "Fermer" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Close" }));
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Valider" }));
-	assert.deepEqual(replies, [{ text: "Sans logo" }]);
+	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
+	assert.deepEqual(replies, [{ text: "No logo" }]);
 });
 
 it("keeps the option available if its preview fails", async () => {
 	render({ input: visual });
 	const img = await page.screen.findByRole("img");
 	img.dispatchEvent(new Event("error"));
-	await page.screen.findByText(/Aperçu indisponible : Le symbole bleu/);
+	await page.screen.findByText(/Preview unavailable: The blue symbol/);
 	await page.user.click(page.screen.getByRole("button", { name: "Logo" }));
 	assert.deepEqual(replies, [{ text: "Logo" }]);
 });
 
-const recommendation = "Le symbole reste lisible sur mobile.";
-const advised = { ...visual, options: [{ label: "Sans logo" }, { label: "Logo", image: logo, recommendation }] };
+const recommendation = "The symbol is easy to recognize on mobile.";
+const advised = { ...visual, options: [{ label: "No logo" }, { label: "Logo", image: logo, recommendation }] };
 
 it("marks only the preferred choice without changing order or sending the advice", async () => {
 	render({ input: advised });
-	const badge = await page.screen.findByText("Mon conseil");
-	const pick = page.screen.getByRole("button", { name: /Logo\s*Mon conseil\s*Le symbole reste lisible/ });
+	const badge = await page.screen.findByText("Recommended");
+	const pick = page.screen.getByRole("button", { name: /Logo\s*Recommended\s*The symbol is easy/ });
 	assert.ok(pick.contains(badge));
-	assert.equal(page.screen.getAllByRole("button")[0].textContent, "Sans logo");
+	assert.equal(page.screen.getAllByRole("button")[0].textContent, "No logo");
 	await page.user.click(page.screen.getByRole("img"));
-	await page.user.click(page.screen.getByRole("button", { name: "Fermer" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Close" }));
 	assert.deepEqual(replies, []);
 	await page.user.click(badge);
 	assert.deepEqual(replies, [{ text: "Logo" }]);
@@ -209,31 +212,31 @@ it("marks only the preferred choice without changing order or sending the advice
 
 it("does not preselect or submit a recommendation in multi mode", async () => {
 	render({ input: { ...advised, multi: true }, compact: false });
-	await page.screen.findByRole("checkbox", { name: /Logo\s*Mon conseil/, checked: false });
-	assert.ok(page.screen.getByRole("button", { name: "Valider" }).hasAttribute("disabled"));
-	await page.user.click(page.screen.getByRole("checkbox", { name: "Sans logo" }));
-	await page.user.click(page.screen.getByRole("button", { name: "Valider" }));
-	assert.deepEqual(replies, [{ text: "Sans logo" }]);
+	await page.screen.findByRole("checkbox", { name: /Logo\s*Recommended/, checked: false });
+	assert.ok(page.screen.getByRole("button", { name: "Confirm" }).hasAttribute("disabled"));
+	await page.user.click(page.screen.getByRole("checkbox", { name: "No logo" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
+	assert.deepEqual(replies, [{ text: "No logo" }]);
 });
 
 it("attaches a qualification to a single illustrated option only on confirmation", async () => {
 	render({ input: advised });
-	await page.user.click(await page.screen.findByRole("button", { name: "Préciser mon choix : Logo" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Add a note to: Logo" }));
 	const field = page.screen.getByRole("textbox");
 	assert.equal(document.activeElement, field);
 	await page.user.keyboard("   {Enter}");
-	await page.user.click(page.screen.getByRole("button", { name: "Sans logo" }));
+	await page.user.click(page.screen.getByRole("button", { name: "No logo" }));
 	assert.deepEqual(replies, []);
-	await page.user.type(field, "Avec le titre de la note{Enter}");
-	assert.deepEqual(replies, [{ text: "Logo\nPrécision : Avec le titre de la note" }]);
+	await page.user.type(field, "With the memo title{Enter}");
+	assert.deepEqual(replies, [{ text: "Logo\nNote: With the memo title" }]);
 });
 
 it("cancels a qualification without losing an existing free reply or voting", async () => {
 	render();
 	await page.user.type(await page.screen.findByRole("textbox"), "Audio");
-	const opener = page.screen.getByRole("button", { name: "Préciser mon choix : Note" });
+	const opener = page.screen.getByRole("button", { name: "Add a note to: Note" });
 	await page.user.click(opener);
-	await page.user.keyboard("Une page{Escape}");
+	await page.user.keyboard("One page{Escape}");
 	assert.equal(document.activeElement, opener);
 	assert.ok(page.screen.getByDisplayValue("Audio"));
 	assert.deepEqual(replies, []);
@@ -244,38 +247,41 @@ it("requests new options without sending the checked items, declining or losing 
 	const box = await page.screen.findByRole("checkbox", { name: /^Note/ });
 	await page.user.click(box);
 	await page.user.type(page.screen.getByRole("textbox"), "PDF");
-	const opener = page.screen.getByRole("button", { name: "Propose-moi autre chose" });
+	const opener = page.screen.getByRole("button", { name: "Suggest other options" });
 	await page.user.click(opener);
-	await page.user.click(page.screen.getByRole("button", { name: "Annuler" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
 	assert.equal(document.activeElement, opener);
 	assert.ok(page.screen.getByDisplayValue("PDF"));
 	assert.equal((box as HTMLInputElement).checked, true);
 	await page.user.click(opener);
-	await page.user.keyboard("Plus court");
+	await page.user.keyboard("Shorter");
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Demander" }));
-	assert.deepEqual(replies, [{ text: "Propose-moi autre chose.\nPlus court", alternatives: true }]);
+	await page.user.click(page.screen.getByRole("button", { name: "Ask" }));
+	assert.deepEqual(replies, [{ text: "Please suggest other options.\nShorter", alternatives: true }]);
 });
 
 it("does not require a reason to request alternatives", async () => {
 	render({ compact: false });
-	await page.user.click(await page.screen.findByRole("button", { name: "Propose-moi autre chose" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Suggest other options" }));
 	assert.deepEqual(replies, []);
 	await page.user.keyboard("{Enter}");
-	assert.deepEqual(replies, [{ text: "Propose-moi autre chose.", alternatives: true }]);
+	assert.deepEqual(replies, [{ text: "Please suggest other options.", alternatives: true }]);
 });
 
 it("does not offer comparison or alternatives for a free-text prompt", async () => {
 	render({ input: { ...input, options: [] } });
 	await page.screen.findByRole("textbox");
-	assert.equal(page.screen.queryByRole("button", { name: /Propose-moi|Comparer|Préciser/ }), null);
+	assert.equal(
+		page.screen.queryByRole("button", { name: /Suggest other options|Compare images|Add a note to/ }),
+		null,
+	);
 });
 
 it("compares distinct images with shared zoom, a split and reset, without voting", async () => {
-	const options = ["Bleu", "Ciel", "Nuit"].map((label) => ({ label, image: { ...logo, alt: `Aperçu ${label}` } }));
-	render({ input: { ...input, options: [...options, { label: "Autre" }], multi: true } });
-	await page.user.click(await page.screen.findByRole("checkbox", { name: "Ciel" }));
-	await page.user.click(page.screen.getByRole("button", { name: "Comparer les images" }));
+	const options = ["Blue", "Sky", "Night"].map((label) => ({ label, image: { ...logo, alt: `Preview ${label}` } }));
+	render({ input: { ...input, options: [...options, { label: "Other" }], multi: true } });
+	await page.user.click(await page.screen.findByRole("checkbox", { name: "Sky" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Compare images" }));
 	const modal = within(page.screen.getByRole("dialog"));
 	const a = modal.getByRole("combobox", { name: "Image A" });
 	const b = modal.getByRole("combobox", { name: "Image B" });
@@ -283,19 +289,41 @@ it("compares distinct images with shared zoom, a split and reset, without voting
 	await page.user.selectOptions(b, "2");
 	assert.deepEqual(
 		modal.getAllByRole("img").map((i) => i.getAttribute("alt")),
-		["Aperçu Ciel", "Aperçu Nuit"],
+		["Preview Sky", "Preview Night"],
 	);
-	const zoom = modal.getByRole("slider", { name: "Zoom synchronisé" });
+	const zoom = modal.getByRole("slider", { name: "Synchronized zoom" });
 	fireEvent.change(zoom, { target: { value: "250" } });
 	for (const img of modal.getAllByRole("img")) assert.match(img.style.transform, /scale\(2.5\)/);
-	await page.user.click(modal.getByRole("button", { name: "Avant / après" }));
-	fireEvent.change(modal.getByRole("slider", { name: "Séparation avant / après" }), { target: { value: "35" } });
+	await page.user.click(modal.getByRole("button", { name: "Before / after" }));
+	fireEvent.change(modal.getByRole("slider", { name: "Before / after divider" }), { target: { value: "35" } });
 	assert.match(modal.getAllByRole("img")[1].parentElement?.style.clipPath ?? "", /35%/);
-	await page.user.click(modal.getByRole("button", { name: "Réinitialiser" }));
+	await page.user.click(modal.getByRole("button", { name: "Reset" }));
 	assert.equal((zoom as HTMLInputElement).value, "100");
-	await page.user.click(modal.getByRole("button", { name: "Fermer" }));
+	await page.user.click(modal.getByRole("button", { name: "Close" }));
 	assert.equal(page.screen.queryByRole("dialog"), null);
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Valider" }));
-	assert.deepEqual(replies, [{ text: "Ciel" }]);
+	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
+	assert.deepEqual(replies, [{ text: "Sky" }]);
+});
+
+it("switches to French without changing the options or dropping a note in progress", async () => {
+	render({ input: advised });
+	await page.user.click(await page.screen.findByRole("button", { name: "Add a note to: Logo" }));
+	await page.user.keyboard("En bleu");
+	page.behavior.setLanguage("fr-CA");
+	await page.screen.findByText("Mon conseil");
+	assert.ok(page.screen.getByRole("button", { name: "Préciser mon choix : Logo" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Envoyer" }));
+	assert.deepEqual(replies, [{ text: "Logo\nPrécision : En bleu" }]);
+});
+
+it("uses French controls for previews and asks for alternatives in French", async () => {
+	page.behavior.setLanguage("fr");
+	render({ input: visual });
+	await page.user.click(await page.screen.findByRole("button", { name: /^Agrandir l’aperçu : Logo/ }));
+	const modal = within(page.screen.getByRole("dialog", { name: "Galerie d’images" }));
+	await page.user.click(modal.getByRole("button", { name: "Fermer" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Propose-moi autre chose" }));
+	await page.user.keyboard("{Enter}");
+	assert.deepEqual(replies, [{ text: "Propose-moi autre chose.", alternatives: true }]);
 });

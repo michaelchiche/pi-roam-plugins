@@ -1,4 +1,16 @@
-# Conversation dans l’onglet
+# Browser tab titles
+
+See the active session and item in the browser tab. For example:
+
+- Session only: **Release checks — Pi Roam**
+- Item open in a session: **Scenarios — Release checks — Pi Roam**
+- Item open directly: **Scenarios — Pi Roam**
+
+Names update as you rename items. Returning to chat restores the session title. Inaccessible names are omitted, and leaving these views or disabling the plugin restores the previous title. Keep in mind that names may appear in browser history.
+
+This is a web-only plugin. See the [catalog](../../README.md) for installation. Run `npm run check` and `npm test` to verify it.
+
+## Français · Conversation dans l’onglet
 
 Le titre de chaque onglet suit la vue active de Pi Roam :
 

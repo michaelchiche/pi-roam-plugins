@@ -21,11 +21,11 @@ import {
 import { codeDiffPlugin } from "../plugin.ts";
 
 const answer = [
-	"Dans `src/instrumentation.ts:34` :",
+	"In `src/instrumentation.ts:34`:",
 	"```diff\n@@ -34,4 +34,5 @@\n  log.error(error, {\n-   request,\n-   context,\n+   request: { method: request.method },\n+   next: context,\n+   key: 'request_error',\n  });\n```",
-	"**Avant :**",
+	"**Before:**",
 	'```json\n{\n  "key": "example.rsc.request_error",\n  "method": "GET",\n  "context": {}\n}\n```',
-	"**Après :**",
+	"**After:**",
 	'```json\n{\n  "key": "example.rsc.request_error",\n  "method": "POST",\n  "next": {\n    "routeType": "render"\n  }\n}\n```',
 	"```ts\nconst x = 1;\n```",
 	"```json\n{}\n```",
@@ -41,7 +41,7 @@ async function setup(t: TestContext) {
 	await cp(join(cwd, "node_modules/@pierre/patches"), join(extra, "node_modules/@pierre/patches"), {
 		recursive: true,
 	});
-	const fixture = await mkdtemp(join(tmpdir(), "hermes-test-"));
+	const fixture = await mkdtemp(join(tmpdir(), "satochiche-test-"));
 	t.after(() => rm(fixture, { recursive: true, force: true }));
 	for (const name of await readdir(root))
 		if (/\.(ts|tsx|css|json)$/.test(name)) await copyFile(join(root, name), join(fixture, name));
@@ -51,7 +51,7 @@ async function setup(t: TestContext) {
 	t.after(() => rm(engine, { recursive: true, force: true }));
 	for (const name of await readdir(d2))
 		if (/\.(ts|tsx|css|json)$/.test(name)) await copyFile(join(d2, name), join(engine, name));
-	for (const path of ["vendor", "node_modules/hermes-visualizations", "node_modules/@kurkle/color"])
+	for (const path of ["vendor", "node_modules/satochiche-visualizations", "node_modules/@kurkle/color"])
 		await cp(join(d2, path), join(engine, path), { recursive: true, dereference: true });
 	return openPage(
 		{ plugins: [fixture, engine, extra, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP, colorScheme: "dark" },
@@ -69,7 +69,7 @@ async function scriptedSession(page: Awaited<ReturnType<typeof setup>>, script: 
 			SessionWorkspace,
 			{
 				workspace: pi,
-				name: "Rendu intégré",
+				name: "Request logging",
 				by: { kind: "person", person: by.person },
 				input: {
 					shared: false,
@@ -98,7 +98,7 @@ it("compares labeled blocks and a Git patch in a real conversation", { skip: BRO
 						conversation: ROOT_MAIN,
 						author: { kind: "plugin", plugin: codeDiffPlugin.name, name: "Test" },
 						requestId,
-						text: "Compare les extraits.",
+						text: "Compare these snippets.",
 						whenBusy: "followUp",
 					},
 					ctx,
@@ -107,24 +107,25 @@ it("compares labeled blocks and a Git patch in a real conversation", { skip: BRO
 		await ask("first");
 		await browser.wait(`document.querySelector('[data-transcript-answer-foot]')`);
 
-		const pair = "[data-hermes-code=pair]";
-		const diff = "[data-hermes-code=diff]";
+		const pair = "[data-satochiche-code=pair]";
+		const diff = "[data-satochiche-code=diff]";
 		await browser.wait(`document.querySelector('${pair}[data-view=split] [style*="color"]')`);
-		await browser.wait(`document.querySelector('[data-hermes-code=diff][data-view=split]')`);
-		await browser.wait(`document.querySelectorAll('[data-hermes-code=code]').length===2`);
+		await browser.wait(`document.querySelector('[data-satochiche-code=diff][data-view=split]')`);
+		await browser.wait(`document.querySelectorAll('[data-satochiche-code=code]').length===2`);
 		assert.ok(
 			await browser.evaluate(
-				`Array.from(document.querySelectorAll('[data-hermes-paired]')).every(node=>!node.getClientRects().length)`,
+				`Array.from(document.querySelectorAll('[data-satochiche-paired]')).every(node=>!node.getClientRects().length)`,
 			),
 		);
-		await browser.wait(`document.querySelector('[data-hermes-visual="d2"] img')?.naturalWidth > 0`);
+		await browser.wait(`document.querySelector('[data-satochiche-visual="d2"] img')?.naturalWidth > 0`);
 		await browser.evaluate(`document.querySelector('${diff}').scrollIntoView({block:'start'})`);
 		assert.equal(await browser.text(`${diff} [data-diff-files]`), "src/instrumentation.ts");
 		assert.equal(await browser.evaluate(`!!document.querySelector('${pair} [data-diff-files]')`), false);
-		await browser.screenshot(join(SHOTS, "hermes-diff-desktop.png"));
+		assert.equal(await browser.text(`${pair} button:nth-child(2)[aria-pressed]`), "Side by side");
+		await browser.screenshot(join(SHOTS, "satochiche-diff-desktop.png"));
 		assert.ok(await browser.evaluate(`!!document.querySelector('${pair}')`));
 		assert.ok(await browser.evaluate(`!!document.querySelector('${diff}')`));
-		assert.equal(await browser.evaluate(`document.querySelectorAll('[data-hermes-code=code]').length`), 2);
+		assert.equal(await browser.evaluate(`document.querySelectorAll('[data-satochiche-code=code]').length`), 2);
 		await browser.click(`${pair} button:nth-child(2)[aria-pressed]`);
 		await browser.wait(`document.querySelector('${pair}[data-view=split]')`);
 		await browser.click(`${pair} button:nth-child(3)[aria-pressed]`);
@@ -135,7 +136,7 @@ it("compares labeled blocks and a Git patch in a real conversation", { skip: BRO
 		await browser.wait(`document.querySelector('${diff}[data-view=unified]')`);
 		await browser.evaluate(`document.querySelector('${diff}').scrollIntoView({block:'start'})`);
 		await browser.evaluate("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
-		await browser.screenshot(join(SHOTS, "hermes-diff-mobile.png"));
+		await browser.screenshot(join(SHOTS, "satochiche-diff-mobile.png"));
 		assert.equal(
 			await browser.evaluate(
 				`document.querySelector('${pair}').scrollWidth > document.querySelector('${pair}').clientWidth`,

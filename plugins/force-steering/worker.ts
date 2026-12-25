@@ -16,6 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { StopsDoc } from "@earendil-works/pi-roam/v1/worker/sessions";
+import { messages } from "./messages.ts";
 import { Steering } from "./own.ts";
 import { steering } from "./plugin.ts";
 import { mine, protectedCalls, queueIds, same, target } from "./target.ts";
@@ -52,7 +53,7 @@ export default defineFacet((host) => {
 				forced: () => forced,
 				force: async (request, ctx) => {
 					if (principal.kind !== "person" || !admitted.granted.has("send") || !admitted.granted.has("stop"))
-						throw forbidden("Steering requires Send and Stop");
+						throw forbidden("Steering requires Send and Stop", { message: messages.message("permissions") });
 					const open = (await until(harness, (value) => value !== undefined, ctx))!;
 					await open.ready(ctx);
 					const current = await open.durable.conversation(conversationId(conversation), ctx);

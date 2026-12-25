@@ -1,5 +1,5 @@
 {
-	"name": "hermes-annotations",
+	"name": "satochiche-annotations",
 	"version": "0.1.0",
 	"license": "MIT",
 	"type": "module",
@@ -26,6 +26,6 @@
 	},
 	"private": true,
 	"dependencies": {
-		"hermes-visualizations": "file:../visualizations"
+		"satochiche-visualizations": "file:../visualizations"
 	}
 }

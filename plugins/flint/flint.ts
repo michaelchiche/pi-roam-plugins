@@ -1,6 +1,9 @@
 import type { ChartConfiguration } from "chart.js";
 import { assembleChartjs } from "flint-chart/chartjs";
 import type { ChartAssemblyInput, ChartWarning } from "flint-chart/core";
+import { messages } from "./messages.ts";
+
+type Translate = ReturnType<typeof messages.in>;
 
 // Only the semantic layer of Flint, never an executable backend spec. Keep the shorthand and
 // the standard ChartAssemblyInput on the same path, with a closed set of supported channels.
@@ -14,30 +17,31 @@ const kinds = new Map([
 	["stacked", "Stacked Bar Chart"],
 	["grouped", "Grouped Bar Chart"],
 ]);
-function object(value: unknown, keys?: readonly string[]): Record<string, unknown> {
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Objet JSON attendu.");
-	for (const key of Object.keys(value)) {
-		if (key in Object.prototype || key === "prototype" || (keys && !keys.includes(key)))
-			throw Error(`Clé non prise en charge : ${key.slice(0, 40)}.`);
+export function spec(source: string, t: Translate = messages) {
+	function object(value: unknown, keys?: readonly string[]): Record<string, unknown> {
+		if (!value || typeof value !== "object" || Array.isArray(value)) throw Error(t("object"));
+		for (const key of Object.keys(value)) {
+			if (key in Object.prototype || key === "prototype" || (keys && !keys.includes(key)))
+				throw Error(t("key", key.slice(0, 40)));
+		}
+		return value as Record<string, unknown>;
 	}
-	return value as Record<string, unknown>;
-}
-function word(value: unknown) {
-	if (typeof value !== "string" || !value.trim() || value.length > 160) throw Error("Texte absent ou trop long.");
-	return value;
-}
-function field(value: unknown) {
-	const name = word(typeof value === "string" ? value : object(value, ["field"]).field);
-	if (name in Object.prototype || name === "prototype") throw Error("Nom de champ réservé.");
-	return name;
-}
-export function spec(source: string) {
-	if (source.length > 64000) throw Error("Graphique limité à 64 000 caractères.");
+	function word(value: unknown) {
+		if (typeof value !== "string" || !value.trim() || value.length > 160) throw Error(t("text"));
+		return value;
+	}
+	function field(value: unknown) {
+		const name = word(typeof value === "string" ? value : object(value, ["field"]).field);
+		if (name in Object.prototype || name === "prototype") throw Error(t("reserved"));
+		return name;
+	}
+
+	if (source.length > 64000) throw Error(t("limit"));
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(source);
 	} catch {
-		throw Error("JSON non valide. Vérifie les guillemets et les virgules.");
+		throw Error(t("json"));
 	}
 	const full = object(parsed).chart_spec !== undefined;
 	const raw = object(
@@ -46,8 +50,7 @@ export function spec(source: string) {
 	);
 	const config = full ? object(raw.chart_spec, ["chartType", "title", "encodings"]) : raw;
 	const requested = full ? word(config.chartType) : kinds.get(word(config.type));
-	if (!requested || !Array.from(kinds.values()).includes(requested))
-		throw Error("Type de graphique non pris en charge.");
+	if (!requested || !Array.from(kinds.values()).includes(requested)) throw Error(t("type"));
 	const circular = requested === "Pie Chart" || requested === "Doughnut Chart";
 	const grouping = requested === "Grouped Bar Chart" ? "group" : "color";
 	const channels = full ? object(config.encodings, circular ? ["color", "size"] : ["x", "y", grouping]) : raw;
@@ -57,12 +60,11 @@ export function spec(source: string) {
 	const color = !circular && series !== undefined ? field(series) : undefined;
 	// Flint's plain bar template sums values for the same category, ignoring the color channel.
 	const type = requested === "Bar Chart" && color ? "Grouped Bar Chart" : requested;
-	if (!color && ["Grouped Bar Chart", "Stacked Bar Chart"].includes(type)) throw Error("Champ de série manquant.");
+	if (!color && ["Grouped Bar Chart", "Stacked Bar Chart"].includes(type)) throw Error(t("series"));
 	const fields = color ? [x, y, color] : [x, y];
-	if (new Set(fields).size !== fields.length) throw Error("Champs identiques.");
+	if (new Set(fields).size !== fields.length) throw Error(t("duplicate"));
 	const rows = full ? object(raw.data, ["values"]).values : raw.data;
-	if (!Array.isArray(rows) || !rows.length || rows.length > 1000)
-		throw Error("Fournis entre 1 et 1 000 lignes dans data.");
+	if (!Array.isArray(rows) || !rows.length || rows.length > 1000) throw Error(t("rows"));
 	const values = rows.map((entry, i) => {
 		const row = object(entry);
 		const result: Record<string, string | number> = {};
@@ -80,14 +82,13 @@ export function spec(source: string) {
 				val !== "prototype"
 			) {
 				result[key] = val;
-			} else throw Error(`Valeur manquante ou invalide : ${key}, ligne ${i + 1}.`);
+			} else throw Error(t("value", key, i + 1));
 		}
-		if (circular && Number(result[y]) < 0) throw Error("Les secteurs demandent des valeurs positives.");
+		if (circular && Number(result[y]) < 0) throw Error(t("negative"));
 		return result;
 	});
-	if (color && new Set(values.map((row) => row[color])).size > 16) throw Error("Affiche au plus 16 séries.");
-	if (circular && (rows.length > 32 || values.every((row) => !row[y])))
-		throw Error("Fournis au plus 32 secteurs et un total positif.");
+	if (color && new Set(values.map((row) => row[color])).size > 16) throw Error(t("tooMany"));
+	if (circular && (rows.length > 32 || values.every((row) => !row[y]))) throw Error(t("slices"));
 	const annotations = raw.semantic_types === undefined ? {} : object(raw.semantic_types);
 	const semantic_types: Record<string, string> = {};
 	for (const name of fields) {
@@ -99,12 +100,12 @@ export function spec(source: string) {
 		: { x: { field: x }, y: { field: y } };
 	if (color) encodings[type === "Grouped Bar Chart" ? "group" : "color"] = { field: color };
 	const input: ChartAssemblyInput = { data: { values }, semantic_types, chart_spec: { chartType: type, encodings } };
-	return { input, title: config.title === undefined ? `${y} par ${x}` : word(config.title), fields, values };
+	return { input, title: config.title === undefined ? t("by", y, x) : word(config.title), fields, values };
 }
 
-export function chartFor(input: ChartAssemblyInput, dark: boolean) {
+export function chartFor(input: ChartAssemblyInput, dark: boolean, t: Translate = messages) {
 	const compiled = assembleChartjs(input) as ChartConfiguration & { _warnings?: ChartWarning[] };
-	if (!compiled?.data?.datasets?.length) throw Error("Flint n’a produit aucune série.");
+	if (!compiled?.data?.datasets?.length) throw Error(t("empty"));
 	const { type, data } = compiled;
 	const ink = dark ? "#e4e6ed" : "#333943";
 	const grid = dark ? "#ffffff22" : "#0000001a";
@@ -130,8 +131,6 @@ export function chartFor(input: ChartAssemblyInput, dark: boolean) {
 	}
 	// The axes may skip the native truncation label; keep the warning outside the canvas.
 	const overflow = compiled._warnings?.find((w) => w.code === "overflow" && w.shown != null && w.total != null);
-	const notice = overflow
-		? `Graphique partiel : ${overflow.shown} valeurs sur ${overflow.total}${overflow.field ? ` pour « ${overflow.field} »` : ""}. Le tableau contient toutes les lignes.`
-		: undefined;
+	const notice = overflow ? t("partial", overflow.shown!, overflow.total!, overflow.field) : undefined;
 	return { type, data, options, notice };
 }

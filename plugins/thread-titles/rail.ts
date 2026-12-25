@@ -1,6 +1,6 @@
 import type { Context, Host, SessionId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { TitleIcon, useHost } from "@earendil-works/pi-roam/v1/web";
+import { TitleIcon, useHost, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RailAction, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ComponentType, createElement } from "react";
 import { ThreadTitles } from "./contract.ts";
@@ -8,17 +8,19 @@ import { messages } from "./messages.ts";
 import { threadTitlesPlugin } from "./plugin.ts";
 
 async function getTitlesRef(row: RailRow, ctx: Context) {
-	if (!pageHost) throw new Error("Ouvre une session une première fois pour initialiser le renommage.");
+	if (!pageHost) throw new Error(t("openSession"));
 	return pageHost.get(ThreadTitles, { session: sessionOfRow(row) }, ctx);
 }
 
 type TitlesRef = Awaited<ReturnType<typeof getTitlesRef>>;
 
 let pageHost: Host | undefined;
+let t = messages.in(undefined);
 
 /** Mémorise le host de la page (capturé à l'ouverture du menu contextuel par les icônes des entrées). */
-export function notePageHost(host: Host): void {
+export function notePageHost(host: Host, translator = messages.in(undefined)): void {
 	pageHost = host;
+	t = translator;
 }
 
 /** Uniquement les sessions, quel que soit leur emplacement. */
@@ -27,12 +29,11 @@ export function isSessionRow(row: RailRow): boolean {
 }
 
 function sessionOfRow(row: RailRow): SessionId {
-	if (row.kind !== "workspace") throw new Error("Cette action concerne une session.");
+	if (row.kind !== "workspace") throw new Error(t("sessionOnly"));
 	return row.workspace as SessionId;
 }
 
 async function withTitlesRef<T>(row: RailRow, ctx: Context, call: (ref: TitlesRef) => Promise<T>): Promise<T> {
-	if (!pageHost) throw new Error("Ouvre une session une première fois pour initialiser le renommage.");
 	const ref = await getTitlesRef(row, ctx);
 	try {
 		return await call(ref);
@@ -43,7 +44,7 @@ async function withTitlesRef<T>(row: RailRow, ctx: Context, call: (ref: TitlesRe
 
 function menuIcon(Icon: ComponentType) {
 	return function MenuItemIcon() {
-		notePageHost(useHost());
+		notePageHost(useHost(), useMessages(messages).t);
 		return createElement(Icon);
 	};
 }
@@ -59,7 +60,7 @@ export const railActions: readonly RailAction[] = [
 		run: (row, ctx) =>
 			withTitlesRef(row, ctx, async (ref) => {
 				const result = await ref.refresh({}, ctx);
-				if (!result.ok) throw new Error(result.message);
+				if (!result.ok) throw new Error(result.localized ? t.render(result.localized) : result.message);
 			}),
 	},
 ];

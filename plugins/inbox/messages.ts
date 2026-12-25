@@ -1,6 +1,75 @@
+import { formatTime } from "@earendil-works/pi-roam/v1";
 import { inboxPlugin } from "./plugin.ts";
 
-const copy = {
+// Chord formats dates in the reader’s locale and caches a formatter per options object.
+const short: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" };
+const full: Intl.DateTimeFormatOptions = { dateStyle: "long", timeStyle: "short" };
+const timestamps = {
+	dayTime: (at: number) => formatTime(at, short),
+	fullTime: (at: number) => formatTime(at, full),
+};
+
+const en = {
+	...timestamps,
+	lang: "en",
+	title: "Inbox",
+	keys: "Keyboard shortcuts",
+	sidebar: "Toggle sidebar",
+	toggleSidebar: "Toggle the Coding sidebar",
+	sidebarTerm: "Sidebar",
+	customize: "Customize shortcuts",
+	inboxKey: "Open Inbox",
+	openMessage: "Open message",
+	searchKey: "Search",
+	chooseOption: "Choose an option",
+	option: (n: number) => `Choose option ${n}`,
+	keysHelp: "Number keys never send a reply. Press Enter on a reply button to confirm.",
+	read: "Access my inbox",
+	open: "Open Inbox for decisions and reports",
+	count: (n: number) => (n === 1 ? "Inbox, 1 pending decision" : `Inbox, ${n} pending decisions`),
+	waiting: "Pending",
+	history: "History",
+	decide: "Decisions",
+	readGroup: "To read",
+	report: "Reports",
+	alert: "Alert",
+	loading: "Loading…",
+	retry: "Try again",
+	offline: "Connection lost. Inbox will refresh when you’re back online.",
+	unavailable: "Inbox isn’t available for this account.",
+	error: "Couldn’t load your inbox.",
+	more: "Show older requests",
+	failed: "Couldn’t load this request.",
+	missing: "This request is no longer available.",
+	empty: "No pending decisions.",
+	noReport: "No alerts or reports to read.",
+	noHistory: "No closed requests.",
+	caughtUp: "You’re all caught up.",
+	choose: "Select a message to open it.",
+	chooseReport: "Select a message to read.",
+	search: "Search loaded messages",
+	clear: "Clear and close filters",
+	filter: "Filter by source",
+	all: "All sources",
+	sourceGone: "No messages from this source",
+	noResult: "No matches in the loaded messages.",
+	back: "Back to list",
+	prev: "Previous message",
+	next: "Next message",
+	session: "Open session",
+	detail: "Message details",
+	global: "Global",
+	resolved: "Resolved",
+	declined: "Declined",
+	expired: "Expired",
+	closed: "Closed",
+	accepted: "Read",
+	position: (i: number, n: number) => `${i} of ${n}`,
+};
+
+const fr: typeof en = {
+	...timestamps,
+	lang: "fr",
 	title: "Inbox",
 	keys: "Raccourcis clavier",
 	sidebar: "Replier ou déplier la barre",
@@ -55,5 +124,5 @@ const copy = {
 	accepted: "Lu",
 	position: (i: number, n: number) => `${i} sur ${n}`,
 };
-// This extension speaks French independently of the shell language.
-export const messages = inboxPlugin.messages({ en: copy, fr: copy });
+
+export const messages = inboxPlugin.messages({ en, fr });

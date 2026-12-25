@@ -49,7 +49,7 @@ export const keys = {
 } satisfies Record<string, Command>;
 
 // Pi already leaves plain typing alone. Protect fields even for custom chords, and native
-// modal dialogs such as hermes.ask's picture comparison (not part of Pi's popup stack).
+// modal dialogs such as satochiche.ask's picture comparison (not part of Pi's popup stack).
 function useShortcut(command: Command, run: (() => void) | undefined) {
 	useCommand(
 		command,
@@ -140,7 +140,7 @@ export function useInboxKeys({
 export function useChoiceKeys(detail: RefObject<HTMLElement | null>, view: RequestView | undefined) {
 	const input = view?.input;
 	const fields = input && typeof input === "object" && !Array.isArray(input) ? input : undefined;
-	const ask = view?.type === "hermes.ask.choice";
+	const ask = view?.type === "satochiche.ask.choice";
 	// Pi's native question de-duplicates the labels before displaying radio buttons.
 	const count =
 		ask && Array.isArray(fields?.options)
@@ -209,7 +209,7 @@ export function Shortcuts() {
 			/>
 			<Popover.Portal>
 				<Popover.Positioner align="end" side="bottom" sideOffset={4}>
-					<Popover.Popup lang="fr" className={s.keys} data-inbox-keys="">
+					<Popover.Popup lang={t("lang")} className={s.keys} data-inbox-keys="">
 						<Popover.Title>{t("keys")}</Popover.Title>
 						<dl>
 							{!narrow && <Binding action={keys.sidebar}>{t("sidebar")}</Binding>}

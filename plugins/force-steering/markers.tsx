@@ -1,9 +1,10 @@
 import { Marker } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { BoltIcon, createPortal, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { BoltIcon, createPortal, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useRef, useState } from "react";
 import styles from "./markers.module.css";
+import { messages } from "./messages.ts";
 import { Steering } from "./own.ts";
 
 const READ = ["forced"] as const;
@@ -12,6 +13,7 @@ const STOP = '[data-transcript-marker="stopped"]';
 // Transcript rows may appear on scroll or after a reload. Match the durable entry ID,
 // never the text, the position of a message, or the time of a click.
 export function Markers(params: { session: SessionId; conversation: ConversationKey }) {
+	const { t } = useMessages(messages);
 	const anchor = useRef<HTMLTemplateElement>(null);
 	const [rows, setRows] = useState<Map<number, Element>>(new Map());
 	useLayoutEffect(() => {
@@ -45,7 +47,7 @@ export function Markers(params: { session: SessionId; conversation: Conversation
 					? createPortal(
 							<Marker.Label className={styles.forced} data-steering-forced="">
 								<BoltIcon />
-								Steering forcé
+								{t("forced")}
 							</Marker.Label>,
 							row,
 							String(id),

@@ -38,7 +38,7 @@ async function show(suggestion: Flow = { ...draft("alpha", "workflow"), mastra: 
 			}}
 		/>,
 	);
-	await page.screen.findByRole("region", { name: "Éditeur graphique Mastra" });
+	await page.screen.findByRole("region", { name: "Mastra visual editor" });
 	return { state, commands };
 }
 
@@ -48,61 +48,61 @@ it("keeps prompts, names, options, positions, approvals, parameters and independ
 		mastra: true,
 		workflow: true,
 		steps: [
-			{ ...step("Lire {{sujet}}"), title: "Lecture", offset: { x: -20, y: 33 }, model: "a/one", thinking: "low" },
+			{ ...step("Lire {{topic}}"), title: "Lecture", offset: { x: -20, y: 33 }, model: "a/one", thinking: "low" },
 		],
 	});
-	await click("Liste");
-	await page.user.type(input("sujet"), "Contrats");
-	await click(/Étape 1 :/);
-	await page.user.type(input("Nom de l’étape 1"), " du jour");
-	await page.user.type(input("Consigne de l’étape 1"), " en lecture seule.");
-	await click("Canevas");
-	await click("Ajouter une étape");
-	await click("Repérer les risques");
-	await click("Proposer des tests");
-	await click("Créer 2 branches");
-	await click("Ajouter une étape");
-	await click("Faire une synthèse");
-	await click("Ajouter l’étape");
-	await page.user.type(input("Nom de l’étape"), "Résultat");
-	await page.user.type(input("Modèle de l’étape 4"), "b/second");
-	await page.user.click(page.screen.getByRole("combobox", { name: "Réflexion de l’étape 4" }));
-	await page.user.click(await page.screen.findByRole("option", { name: "Élevée" }));
-	await toggle("Approbation avant l’étape 4");
-	await click("Insérer {{sujet}}");
-	const prompt = input("Prompt de l’étape 4").value;
+	await click("List");
+	await page.user.type(input("topic"), "Contrats");
+	await click(/Step 1:/);
+	await page.user.type(input("Name of step 1"), " du jour");
+	await page.user.type(input("Instructions for step 1"), " en lecture seule.");
+	await click("Canvas");
+	await click("Add a step");
+	await click("Identify risks");
+	await click("Suggest tests");
+	await click("Create 2 branches");
+	await click("Add a step");
+	await click("Summarize");
+	await click("Add step");
+	await page.user.type(input("Step name"), "Résultat");
+	await page.user.type(input("Model for step 4"), "b/second");
+	await page.user.click(page.screen.getByRole("combobox", { name: "Thinking for step 4" }));
+	await page.user.click(await page.screen.findByRole("option", { name: "High" }));
+	await toggle("Approval before step 4");
+	await click("Insert {{topic}}");
+	const prompt = input("Prompt for step 4").value;
 	await click("Routines");
-	await page.user.type(input("Que doit faire Pi ?"), " Important");
-	await click("Historique");
+	await page.user.type(input("What should Pi do?"), " Important");
+	await click("History");
 	await click("Workflows");
-	assert.equal(input("Prompt de l’étape 4").value, prompt);
-	assert.equal(input("Nom de l’étape").value, "Résultat");
-	await click("Liste");
-	assert.equal(input("sujet").value, "Contrats");
-	await click(/Étape 4 :/);
-	assert.equal(input("Consigne de l’étape 4").value, prompt);
-	await page.user.type(input("Consigne de l’étape 4"), " !");
-	await click("Canevas");
-	await click("Simuler");
-	await click("Groupe suivant");
-	page.screen.getByText("2 agents en parallèle");
-	await click("Groupe suivant");
-	page.screen.getByText(/Étape 2 : \[Réponse de Repérer les risques\]/);
-	await click("Terminer");
+	assert.equal(input("Prompt for step 4").value, prompt);
+	assert.equal(input("Step name").value, "Résultat");
+	await click("List");
+	assert.equal(input("topic").value, "Contrats");
+	await click(/Step 4:/);
+	assert.equal(input("Instructions for step 4").value, prompt);
+	await page.user.type(input("Instructions for step 4"), " !");
+	await click("Canvas");
+	await click("Simulate");
+	await click("Next group");
+	page.screen.getByText("2 agents in parallel");
+	await click("Next group");
+	page.screen.getByText(/Step 2: \[Reply from Identify risks\]/);
+	await click("Finish");
 	await click("Routines");
-	assert.match(input("Que doit faire Pi ?").value, /Important$/);
+	assert.match(input("What should Pi do?").value, /Important$/);
 	await click("Workflows");
-	await click("Lancer");
+	await click("Run");
 	assert.equal(commands.length, 0);
-	assert.equal(input("sujet").value, "Contrats");
-	await click("Enregistrer et lancer");
+	assert.equal(input("topic").value, "Contrats");
+	await click("Save and run");
 	assert.deepEqual(
 		commands.map((c) => c.kind),
 		["saveRun"],
 	);
 	const run = state.runs[0];
 	assert.equal(run.flow.steps.length, 4);
-	assert.deepEqual(run.params, { sujet: "Contrats" });
+	assert.deepEqual(run.params, { topic: "Contrats" });
 	assert.deepEqual(
 		run.flow.steps.map((s) => !!s.parallel),
 		[false, false, true, false],
@@ -112,7 +112,7 @@ it("keeps prompts, names, options, positions, approvals, parameters and independ
 		false,
 	);
 	assert.deepEqual(run.flow.steps[0], {
-		...step("Lire {{sujet}} en lecture seule."),
+		...step("Lire {{topic}} en lecture seule."),
 		offset: { x: -20, y: 33 },
 		title: "Lecture du jour",
 		model: "a/one",
@@ -130,20 +130,20 @@ it("keeps prompts, names, options, positions, approvals, parameters and independ
 
 it("recovers after a failed save without dropping a single edit, and never starts a simulation or a run on save", async () => {
 	const { state, commands } = await show({ ...draft("alpha"), workflow: true, mastra: true }, true);
-	await click("Enregistrer");
+	await click("Save");
 	page.screen.getByRole("alert");
 	assert.equal(commands.length, 0);
-	await page.user.type(input("Prompt de l’étape 1"), "Lire le dossier.");
-	await page.user.type(input("Nom de l’étape"), "État des lieux");
-	await click("Enregistrer");
+	await page.user.type(input("Prompt for step 1"), "Lire le dossier.");
+	await page.user.type(input("Step name"), "État des lieux");
+	await click("Save");
 	await page.screen.findByText("Connexion interrompue.");
 	assert.equal(state.flows.length, 0);
-	assert.equal(input("Prompt de l’étape 1").value, "Lire le dossier.");
-	await click("Masquer le message");
+	assert.equal(input("Prompt for step 1").value, "Lire le dossier.");
+	await click("Dismiss message");
 	assert.equal(page.screen.queryByRole("alert"), null);
-	await click("Liste");
-	await click("Canevas");
-	await click("Enregistrer");
+	await click("List");
+	await click("Canvas");
+	await click("Save");
 	assert.deepEqual(
 		commands.map((c) => c.kind),
 		["save", "save"],
@@ -163,20 +163,20 @@ it("confirms deletion, undoes and redoes a duplication without losing a gate, th
 		cron: "0 9 * * 1-5",
 		zone: "Europe/Paris",
 	});
-	await page.user.type(input("Prompt de l’étape 1"), "Analyser");
-	await click("Dupliquer l’étape");
-	assert.equal(input("Prompt de l’étape 2").value, "Analyser");
-	await click("Supprimer l’étape");
-	await click("Annuler");
-	await click("Supprimer l’étape");
-	await click("Supprimer");
-	await click("Annuler la dernière modification");
-	await click("Rétablir");
-	await click("Annuler la dernière modification");
-	await click("Enregistrer");
-	page.screen.getByText(/Planification active/);
+	await page.user.type(input("Prompt for step 1"), "Analyser");
+	await click("Duplicate step");
+	assert.equal(input("Prompt for step 2").value, "Analyser");
+	await click("Delete step");
+	await click("Cancel");
+	await click("Delete step");
+	await click("Delete");
+	await click("Undo last change");
+	await click("Redo");
+	await click("Undo last change");
+	await click("Save");
+	page.screen.getByText(/Active schedule/);
 	assert.equal(commands.length, 0);
-	await click("Enregistrer et activer");
+	await click("Save and enable");
 	const saved = state.flows[0];
 	assert.equal(saved.enabled, true);
 	assert.equal(saved.zone, "Europe/Paris");
@@ -199,13 +199,13 @@ it("preserves the approval of a group on split or removal of its leader in the l
 			{ ...step("C"), parallel: true },
 		],
 	});
-	await click("Liste");
-	await click(/Étape 3 :/);
-	await toggle(/en parallèle/);
-	await click(/Étape 1 :/);
-	await click("Supprimer l’étape 1");
-	await click("Canevas");
-	await click("Enregistrer");
+	await click("List");
+	await click(/Step 3:/);
+	await toggle(/in parallel/);
+	await click(/Step 1:/);
+	await click("Delete step 1");
+	await click("Canvas");
+	await click("Save");
 	assert.deepEqual(state.flows[0].steps, [
 		{ ...step("B"), approval: true },
 		{ ...step("C"), approval: true },

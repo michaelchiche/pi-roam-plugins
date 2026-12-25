@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "hermes.figma",
+	"name": "satochiche.figma",
 	"version": "0.2.0",
 	"title": "Figma MCP",
-	"description": "Connecte le serveur MCP officiel de Figma à Pi Roam si Figma autorise son enregistrement OAuth.",
+	"description": "Connect the official Figma MCP server to Pi Roam, subject to Figma OAuth registration approval.",
 	"icon": "shapes",
 	"requires": ["pi.mcp", "pi.secrets", "pi.harness"]
 }

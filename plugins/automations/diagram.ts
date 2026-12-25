@@ -18,14 +18,14 @@ class Engine {
 		this.#dead = true;
 		this.#abort.abort();
 		this.#worker?.terminate();
-		this.#reject?.(new Error("Moteur D2 arrêté."));
+		this.#reject?.(new Error("D2 engine stopped."));
 	}
 	async draw(source: string, dark: boolean, signal: AbortSignal, prepare?: Prepare) {
 		const timer = setTimeout(() => this.close(), this.#ready ? 10000 : 30000);
 		try {
 			if (!this.#ready) {
 				const response = await fetch(D2_WASM, { mode: "same-origin", signal: this.#abort.signal });
-				if (!response.ok) throw Error("Moteur D2 indisponible.");
+				if (!response.ok) throw Error("D2 engine unavailable.");
 				const bytes = await response.arrayBuffer();
 				await this.#request({ type: "init", data: { wasm: bytes } }, [bytes]);
 				this.#ready = true;
@@ -64,7 +64,7 @@ class Engine {
 			}
 			signal.throwIfAborted();
 			if (typeof svg !== "string" || svg.length > 3_000_000 || !svg.startsWith("<svg "))
-				throw Error("Image D2 invalide ou trop grande.");
+				throw Error("Invalid or oversized D2 image.");
 			// Never mount untrusted SVG markup, not even for zoom. An image has no script, navigation or external resources.
 			const size = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
 			if (
@@ -74,7 +74,7 @@ class Engine {
 				// Twenty cards with opposite ±2000px desktop offsets can exceed 32 MP.
 				Number(size[1]) * Number(size[2]) > (prepare ? 48_000_000 : 32_000_000)
 			)
-				throw Error("Dimensions du diagramme hors limites.");
+				throw Error("Diagram dimensions out of range.");
 			return svg;
 		} finally {
 			clearTimeout(timer);
@@ -85,17 +85,17 @@ class Engine {
 	#request(message: { type: string; id?: number; data: unknown }, transfer: Transferable[] = []) {
 		return new Promise<unknown>((resolve, reject) => {
 			if (this.#dead) {
-				reject(Error("Délai D2 dépassé."));
+				reject(Error("D2 timed out."));
 				return;
 			}
 			this.#reject = reject;
-			this.#worker ??= new Worker(D2_WORKER, { type: "module", name: "Hermes D2" });
+			this.#worker ??= new Worker(D2_WORKER, { type: "module", name: "Satochiche D2" });
 			const worker = this.#worker;
 			worker.onerror = (event) => {
 				event.preventDefault();
-				reject(Error("Chargement du moteur D2 impossible."));
+				reject(Error("Could not load the D2 engine."));
 			};
-			worker.onmessageerror = () => reject(Error("Réponse D2 illisible."));
+			worker.onmessageerror = () => reject(Error("Unreadable D2 response."));
 			worker.onmessage = ({ data }) => {
 				if (!data || data.id !== message.id) return;
 				if (data.type === "error") reject(Error(String(data.error).slice(0, 200)));
@@ -117,7 +117,7 @@ export function diagram(source: string, dark: boolean, signal: AbortSignal) {
 export function renderDiagram(source: string, dark: boolean, signal: AbortSignal, prepare?: Prepare) {
 	const task = tail.then(async () => {
 		signal.throwIfAborted();
-		if (source.length > 24000) throw Error("Diagramme limité à 24 000 caractères.");
+		if (source.length > 24000) throw Error("Diagrams are limited to 24,000 characters.");
 		clearTimeout(idle);
 		engine ??= new Engine();
 		const active = engine;

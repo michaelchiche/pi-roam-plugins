@@ -7,7 +7,7 @@
 ## [0.3.0]
 
 - Le socle conserve `AnswerFoot` et `code-blocks`, et publie le registre des moteurs et l’action facultative d’annotation.
-- Migration : installer séparément `hermes.d2`, `hermes.flint` et `hermes.annotations` pour conserver les trois fonctions. La route du worker appartient désormais à `hermes.d2`.
+- Migration : installer séparément `satochiche.d2`, `satochiche.flint` et `satochiche.annotations` pour conserver les trois fonctions. La route du worker appartient désormais à `satochiche.d2`.
 
 ## [0.2.0]
 

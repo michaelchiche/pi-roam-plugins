@@ -6,6 +6,7 @@ import {
 	contribute,
 	defineFacet,
 	int,
+	type MessageData,
 	method,
 	nul,
 	obj,
@@ -31,6 +32,8 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
+	type CheckResult,
+	CheckResultSchema,
 	DEFAULT_TITLE_MODEL,
 	EffortSchema,
 	GlobalTitleSettings,
@@ -42,6 +45,7 @@ import {
 	TitleStateSchema,
 	TurnSchema,
 } from "./contract.ts";
+import { messages } from "./messages.ts";
 import { threadTitlesPlugin } from "./plugin.ts";
 import {
 	buildThreadDigest,
@@ -149,14 +153,28 @@ export async function requestTitle(
 	const proposal = parseTitleAnswer(await complete(prompt, 1), maxLength);
 	if (signal.aborted) return null;
 	if (proposal) return proposal;
-	const retry = `${prompt}\nLes propositions précédentes sont inutilisables. Reformule en un à trois mots, sans couper, ${maxLength} caractères maximum. Respecte le format JSON demandé.`;
+	const retry = `${prompt}\nThe previous titles were unusable. Rewrite in the user’s language using one to three complete words, at most ${maxLength} characters. Keep the requested JSON format.`;
 	const second = parseTitleAnswer(await complete(retry, 2), maxLength);
 	return signal.aborted ? null : second;
 }
 
-function errorText(error: unknown): string {
+function result(ok: boolean, localized: MessageData): CheckResult {
+	return { ok, message: messages.render(localized), localized };
+}
+
+class TitleError extends Error {
+	readonly localized: MessageData;
+	constructor(localized: MessageData) {
+		super(messages.render(localized));
+		this.localized = localized;
+	}
+}
+
+function failure(error: unknown): CheckResult {
+	if (error instanceof TitleError) return result(false, error.localized);
 	const raw = error instanceof Error ? error.message : String(error);
-	return raw.replace(/\s+/g, " ").trim().slice(0, 180) || "Erreur inattendue";
+	const message = raw.replace(/\s+/g, " ").trim().slice(0, 180);
+	return message ? { ok: false, message } : result(false, messages.message("unexpectedError"));
 }
 
 async function getWorkspaceRef(ctx: Ctx<PiRoamPrincipal>, session: SessionId) {
@@ -215,16 +233,15 @@ async function defaultProviders(ctx: Ctx<PiRoamPrincipal>, session: SessionId) {
 	}
 }
 
-type CheckResult = { ok: boolean; message: string };
 type Check = { ctx: Ctx<PiRoamPrincipal>; samples: ThreadSamples; requestedName?: string };
 
 const LocalManager = threadTitlesPlugin.local("manager", {
-	version: 5,
+	version: 6,
 	params: {},
 	members: {
 		current: TitleStateSchema,
 		runEnded: method(obj({ early: arr(TurnSchema), recent: arr(TurnSchema), runKey: int({ min: 0 }) }), nul()),
-		refresh: method(obj({}), obj({ ok: bool(), message: str() })),
+		refresh: method(obj({}), CheckResultSchema),
 		accept: method(obj({}), obj({ ok: bool(), name: str() })),
 		dismiss: method(obj({}), nul()),
 		clearNotice: method(obj({}), nul()),
@@ -303,29 +320,26 @@ export default defineFacet((host) => {
 				);
 			};
 			if (current.mode === "off" && !force) {
-				return { ok: true, message: "Le renommage automatique est désactivé dans les préférences." };
+				return result(true, messages.message("disabled"));
 			}
 			const nameAtStart = await sessionName(ctx, session);
-			if (nameAtStart === undefined) return { ok: false, message: "Session inaccessible." };
+			if (nameAtStart === undefined) return result(false, messages.message("inaccessible"));
 			if (force && requestedName !== nameAtStart) {
-				return { ok: false, message: "Le titre a changé pendant l’attente. Titre actuel conservé." };
+				return result(false, messages.message("changedWhileWaiting"));
 			}
 			// Hors du périmètre historique, aucun état n'existe pour les anciens titres manuels.
 			if (!force && !box.value.initialized && !isNativeTitle(nameAtStart, samples.early)) {
-				return { ok: true, message: "Titre personnalisé conservé." };
+				return result(true, messages.message("keptCustom"));
 			}
 			const open = harness.value;
-			if (!open || open.closing) return { ok: false, message: "La session n'est pas prête." };
+			if (!open || open.closing) return result(false, messages.message("notReady"));
 			if (current.modelProvider && !readModels?.()?.getModel(current.modelProvider, current.modelId)) {
 				// Laisser finir un chargement en cours, sans changer le modèle de la conversation.
 				await open.ready(ctx);
 			}
 			const models = readModels?.();
 			if (!models) {
-				return {
-					ok: false,
-					message: "Les modèles de la session ne sont pas encore prêts : envoie un message puis réessaie.",
-				};
+				return result(false, messages.message("modelsNotReady"));
 			}
 			const timeout = AbortSignal.timeout(25_000);
 			const signal = ctx.abortSignal ? AbortSignal.any([ctx.abortSignal, timeout]) : timeout;
@@ -335,12 +349,7 @@ export default defineFacet((host) => {
 				defaultProviders: () => defaultProviders(ctx, session),
 			});
 			if (!model) {
-				return {
-					ok: false,
-					message: current.modelProvider
-						? "Le modèle choisi est indisponible ou pas encore chargé dans cette session. Aucun autre modèle n’a été utilisé."
-						: "Aucun modèle de texte disponible pour ce réglage dans la session.",
-				};
+				return result(false, messages.message(current.modelProvider ? "chosenUnavailable" : "noModel"));
 			}
 
 			const prompt = buildTitlePrompt(
@@ -351,10 +360,10 @@ export default defineFacet((host) => {
 			);
 			const proposal = await requestTitle(prompt, current.maxLength, signal, async (content, attempt) => {
 				if (attempt === 2 && (await sessionName(ctx, session)) !== nameAtStart) {
-					throw new Error("Le titre a changé. Titre actuel conservé.");
+					throw new TitleError(messages.message("titleChanged"));
 				}
 				signal.throwIfAborted();
-				if (!stillConfigured()) throw new Error("Les réglages du titre ont changé. Relance la demande.");
+				if (!stillConfigured()) throw new TitleError(messages.message("settingsChanged"));
 				const answer = await models.completeSimple(
 					model,
 					{ messages: [{ role: "user", content, timestamp: Date.now() }] },
@@ -365,24 +374,19 @@ export default defineFacet((host) => {
 					},
 				);
 				if (answer.stopReason === "error" || answer.stopReason === "aborted") {
-					throw new Error(
-						"errorMessage" in answer && typeof answer.errorMessage === "string"
-							? answer.errorMessage
-							: "Le modèle n'a pas répondu.",
-					);
+					if ("errorMessage" in answer && typeof answer.errorMessage === "string" && answer.errorMessage)
+						throw new Error(answer.errorMessage);
+					throw new TitleError(messages.message("noResponse"));
 				}
 				return answer.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 			});
 			if (!proposal) {
-				return {
-					ok: false,
-					message: `Aucun titre complet en ${current.maxLength} caractères maximum. Titre actuel conservé.`,
-				};
+				return result(false, messages.message("noTitle", current.maxLength));
 			}
 
 			const currentName = await sessionName(ctx, session);
-			if (currentName === undefined) return { ok: false, message: "Session inaccessible." };
-			if (!stillConfigured()) return { ok: false, message: "Les réglages du titre ont changé. Relance la demande." };
+			if (currentName === undefined) return result(false, messages.message("inaccessible"));
+			if (!stillConfigured()) return result(false, messages.message("settingsChanged"));
 			const decision = decideTitle({
 				state: { ...box.value, ...current },
 				currentName,
@@ -391,12 +395,11 @@ export default defineFacet((host) => {
 				renamedDuringCheck: currentName !== nameAtStart,
 			});
 			let next: TitleState = { ...box.value, ...decision.patch, lastError: null };
-			let message = "Le titre actuel correspond déjà au sujet.";
+			let message: MessageData = messages.message("matches");
 
 			if (decision.renameTo !== null && decision.renameTo !== currentName) {
 				const renamed = await renameSession(ctx, session, currentName, decision.renameTo, stillConfigured);
-				if (renamed === "stale")
-					return { ok: false, message: "Le titre ou ses réglages ont changé. Titre actuel conservé." };
+				if (renamed === "stale") return result(false, messages.message("stale"));
 				if (renamed === "renamed") {
 					next = {
 						...next,
@@ -407,7 +410,7 @@ export default defineFacet((host) => {
 						dismissed: null,
 						notice: { title: decision.renameTo, previous: currentName },
 					};
-					message = `Titre mis à jour : « ${decision.renameTo} »`;
+					message = messages.message("updated", decision.renameTo);
 				} else {
 					next = {
 						...next,
@@ -417,16 +420,16 @@ export default defineFacet((host) => {
 							reason: proposal.reason,
 						},
 					};
-					message = "Le renommage direct a été refusé ; une proposition est prête.";
+					message = messages.message("renameDenied");
 				}
 			} else if (next.pending !== null) {
-				message = `Proposition : « ${next.pending.title} »`;
+				message = messages.message("suggested", next.pending.title);
 			} else if (proposal.kind === "shift" && box.value.manualTitle) {
-				message = "Ton titre manuel a été conservé (pas de nouveau changement à proposer).";
+				message = messages.message("keptManual");
 			}
 
 			await commit(ctx, next);
-			return { ok: true, message };
+			return result(true, message);
 		};
 
 		// Un seul appel en cours. Les fins suivantes partagent la plus récente en attente ;
@@ -435,7 +438,7 @@ export default defineFacet((host) => {
 			const { samples, requestedName } = input;
 			const force = requestedName !== undefined;
 			if (!samples.early.some((t) => t.role === "user") && !samples.recent.some((t) => t.role === "user")) {
-				return Promise.resolve({ ok: false, message: "Pas encore assez d'échanges pour nommer le sujet." });
+				return Promise.resolve(result(false, messages.message("tooEarly")));
 			}
 			if (force && refreshCheck) return refreshCheck;
 			if (!force && queuedAuto) {
@@ -450,9 +453,9 @@ export default defineFacet((host) => {
 				try {
 					return await performCheck(next);
 				} catch (error) {
-					const message = force ? errorText(error) : "Vérification du titre impossible pour l'instant.";
-					if (force) box.set({ ...box.value, lastError: message });
-					return { ok: false, message };
+					const failed = force ? failure(error) : result(false, messages.message("checkFailed"));
+					if (force) box.set({ ...box.value, lastError: failed.message });
+					return failed;
 				} finally {
 					if (force) refreshCheck = undefined;
 					busy.set(busy.value - 1);
@@ -486,22 +489,22 @@ export default defineFacet((host) => {
 				await ensureLoaded(ctx);
 				try {
 					const requestedName = await sessionName(ctx, session);
-					if (requestedName === undefined) return { ok: false, message: "Session inaccessible." };
+					if (requestedName === undefined) return result(false, messages.message("inaccessible"));
 					const open = await until(harness, (value) => value !== undefined && !value.closing, ctx);
 					if (!open || open.closing || settings.value?.known !== true) {
-						return { ok: false, message: "La session n'est pas prête." };
+						return result(false, messages.message("notReady"));
 					}
 					const conversation = await open.durable.conversation(conversationId(settings.value.main), ctx);
-					if (!conversation) return { ok: false, message: "Conversation introuvable." };
+					if (!conversation) return result(false, messages.message("missingConversation"));
 					const samples = await readThreadSamples(
 						(query, limit, cursor, pageCtx) => conversation.entries(query, limit, cursor, pageCtx),
 						ctx,
 					);
 					return await startCheck({ ctx, samples, requestedName });
 				} catch (error) {
-					const message = errorText(error);
-					box.set({ ...box.value, lastError: message });
-					return { ok: false, message };
+					const failed = failure(error);
+					box.set({ ...box.value, lastError: failed.message });
+					return failed;
 				}
 			},
 			accept: async (_args, ctx) => {

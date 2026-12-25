@@ -16,7 +16,7 @@ import {
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { approve, bind, finish, type Job, type Run, reserve, start } from "./plan.ts";
 
-export const lab = plugin("hermes.automations-lab");
+export const lab = plugin("satochiche.automations-lab");
 const Step = obj({ id: str(), parents: arr(str()), prompt: str(), approval: opt(bool()), model: opt(ModelChoice) });
 const Ticket = { requestId: str(), session: str() };
 const Event = union([

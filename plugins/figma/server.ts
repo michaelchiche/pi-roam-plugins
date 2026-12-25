@@ -8,6 +8,7 @@ import {
 	defineFacet,
 	deny,
 	invalid,
+	type MessageData,
 	obj,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -16,7 +17,7 @@ import { admitOwner, makeThing, Things } from "@earendil-works/pi-roam/v1/server
 import { McpSignInSources } from "@earendil-works/pi-roam/v1/server/mcp";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { FigmaAuth, FigmaBackend, FigmaStatus } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { catalogs, messages } from "./messages.ts";
 import {
 	buildAuthorizeUrl,
 	DEFAULT_CLIENT_NAME,
@@ -32,7 +33,7 @@ import {
 } from "./oauth.ts";
 import { figmaPlugin } from "./plugin.ts";
 
-const SOURCE = "hermes.figma";
+const SOURCE = "satochiche.figma";
 const MCP_KEY = figmaPlugin.id("mcp-server");
 const REFRESH_SKEW_MS = 60_000;
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
@@ -61,8 +62,9 @@ const encodeBundle = (bundle: FigmaTokenBundle): Uint8Array => new TextEncoder()
 const decodeBundle = (bytes: Uint8Array): FigmaTokenBundle =>
 	JSON.parse(new TextDecoder().decode(bytes)) as FigmaTokenBundle;
 
-function pageHtml(title: string, body: string): string {
-	return `<!doctype html><html lang="fr"><meta charset="utf-8"><title>${title}</title><body style="font-family:system-ui,sans-serif;max-width:560px;margin:4rem auto;padding:0 1rem"><h1>${title}</h1><p>${body}</p></body></html>`;
+function pageHtml(language: keyof typeof catalogs): string {
+	const { callbackTitle: title, callbackBody: body } = catalogs[language];
+	return `<!doctype html><html lang="${language}"><meta charset="utf-8"><title>${title}</title><body style="font-family:system-ui,sans-serif;max-width:560px;margin:4rem auto;padding:0 1rem"><h1>${title}</h1><p>${body}</p></body></html>`;
 }
 
 async function listenLoopback(server: HttpServer): Promise<number> {
@@ -74,7 +76,7 @@ async function listenLoopback(server: HttpServer): Promise<number> {
 		});
 	});
 	const addr = server.address();
-	if (addr === null || typeof addr !== "object") throw new Error("Écouteur loopback indisponible.");
+	if (addr === null || typeof addr !== "object") throw new Error("Loopback listener unavailable.");
 	return addr.port;
 }
 
@@ -87,7 +89,7 @@ export default defineFacet((host) => {
 		const signedInW = self.writable(false);
 		const statusW = self.writable<"signedOut" | "pending" | "signedIn">("signedOut");
 		const authUrlW = self.writable("");
-		const errorW = self.writable("");
+		const errorW = self.writable<MessageData | null>(null);
 		// Keep slow provider requests outside the queue. Only a current attempt may commit to the vault.
 		let attempt = 0;
 		let writes = Promise.resolve();
@@ -148,7 +150,7 @@ export default defineFacet((host) => {
 			const { secretToken, serverThing, clientName } = stored.value;
 			if (!secretToken || !serverThing) return null;
 			if (clientName !== DEFAULT_CLIENT_NAME) {
-				if (!pending) errorW.set("Ancienne identité OAuth désactivée. Reconnecte Figma avec Pi Roam.");
+				if (!pending) errorW.set(messages.message("legacy"));
 				return null;
 			}
 			try {
@@ -161,7 +163,7 @@ export default defineFacet((host) => {
 				setAccount(loaded);
 				return loaded;
 			} catch {
-				errorW.set("Connexion Figma illisible. Vérifie le coffre de Pi ou reconnecte Figma.");
+				errorW.set(messages.message("unreadable"));
 				return null;
 			}
 		}
@@ -181,7 +183,7 @@ export default defineFacet((host) => {
 			if (!gone) await removeSecret(serverThing, secretToken, ctx);
 		}
 
-		const cancelled = { ok: false, error: "Tentative de connexion terminée ou remplacée." };
+		const cancelled = { ok: false, error: messages("cancelled") };
 		async function doExchange(current: PendingLogin, code: string, ctx: Context) {
 			try {
 				const bundle = await exchangeAuthorizationCode({
@@ -214,7 +216,7 @@ export default defineFacet((host) => {
 					setAccount(bundle);
 					if (pending === current) {
 						closePending();
-						errorW.set("");
+						errorW.set(null);
 					}
 					await removeSecret(serverThing, secretToken, ctx);
 					return { ok: true, error: "" };
@@ -222,12 +224,9 @@ export default defineFacet((host) => {
 			} catch (error) {
 				if (pending !== current) return cancelled;
 				closePending();
-				const message =
-					error instanceof FigmaOAuthError
-						? error.message
-						: "Connexion Figma impossible. Vérifie le réseau et le coffre de Pi avant de réessayer.";
+				const message = error instanceof FigmaOAuthError ? error.detail : messages.message("connectionFailed");
 				errorW.set(message);
-				return { ok: false, error: message };
+				return { ok: false, error: messages.render(message) };
 			}
 		}
 
@@ -250,10 +249,10 @@ export default defineFacet((host) => {
 			} catch (error) {
 				return serialize(async () => {
 					if (bundle !== bundleCache) return null;
-					const code = (error as { oauthCode?: string })?.oauthCode;
+					const code = error instanceof FigmaOAuthError ? error.oauthCode : undefined;
 					if (code === "invalid_grant" || code === "invalid_client") {
 						await clearAccount(ctx);
-						errorW.set("La session Figma a expiré : reconnecte-toi.");
+						errorW.set(messages.message("sessionExpired"));
 						return null;
 					}
 					return bundle.expiresAt > Date.now() ? bundle.accessToken : null;
@@ -261,13 +260,16 @@ export default defineFacet((host) => {
 			}
 		}
 
-		async function startLoginImpl({ clientName }: { clientName?: string }, ctx: Context) {
+		async function startLoginImpl(
+			{ clientName, language = "en" }: { clientName?: string; language?: keyof typeof catalogs },
+			ctx: Context,
+		) {
 			const id = ++attempt;
 			closePending();
-			errorW.set("");
+			errorW.set(null);
 			try {
 				if (clientName && clientName !== DEFAULT_CLIENT_NAME)
-					throw new FigmaOAuthError("Seule l’identité OAuth Pi Roam est acceptée.");
+					throw new FigmaOAuthError(messages.message("identity"));
 				const previous = await serialize(() => loadBundle(ctx));
 				const client = previous
 					? { clientId: previous.clientId, clientSecret: previous.clientSecret }
@@ -284,7 +286,7 @@ export default defineFacet((host) => {
 					const parsed = parseReturnUrl(current.redirectUri + url.search, current.state, current.redirectUri);
 					if ("error" in parsed) {
 						res.writeHead(400, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }).end(
-							parsed.error,
+							catalogs[language][parsed.error],
 						);
 						if (
 							!current.completion &&
@@ -292,7 +294,7 @@ export default defineFacet((host) => {
 							url.searchParams.get("state") === current.state &&
 							url.searchParams.has("error")
 						) {
-							errorW.set(parsed.error);
+							errorW.set(messages.message(parsed.error));
 							closePending();
 						}
 						return;
@@ -302,12 +304,7 @@ export default defineFacet((host) => {
 						connection: "close",
 						"cache-control": "no-store",
 					});
-					res.end(
-						pageHtml(
-							"Connexion Figma reçue",
-							"Vous pouvez fermer cet onglet et vérifier le statut dans les préférences de Pi Roam.",
-						),
-					);
+					res.end(pageHtml(language));
 					current.completion ??= doExchange(current, parsed.code, BACKGROUND_CONTEXT);
 				});
 				server.unref();
@@ -325,12 +322,12 @@ export default defineFacet((host) => {
 					const timer = setTimeout(() => {
 						if (pending?.server !== server || pending.completion) return;
 						closePending();
-						errorW.set("La demande d’autorisation a expiré. Relance la connexion.");
+						errorW.set(messages.message("timedOut"));
 					}, LOGIN_TIMEOUT_MS);
 					timer.unref();
 					pending = { state: pkce.state, verifier: pkce.verifier, redirectUri, client, server, timer };
 					authUrlW.set(authorizationUrl);
-					errorW.set("");
+					errorW.set(null);
 					statusW.set("pending");
 					return { authorizationUrl };
 				} catch (error) {
@@ -339,11 +336,7 @@ export default defineFacet((host) => {
 				}
 			} catch (error) {
 				if (id === attempt)
-					errorW.set(
-						error instanceof FigmaOAuthError
-							? error.message
-							: "Impossible de préparer la connexion. Vérifie le réseau et réessaie.",
-					);
+					errorW.set(error instanceof FigmaOAuthError ? error.detail : messages.message("prepareFailed"));
 				throw invalid("args", "figma: authorization unavailable", { message: messages.message("authFailed") });
 			}
 		}
@@ -353,8 +346,8 @@ export default defineFacet((host) => {
 			if (!current) return cancelled;
 			const parsed = parseReturnUrl(redirectUrl, current.state, current.redirectUri);
 			if ("error" in parsed) {
-				errorW.set(parsed.error);
-				return { ok: false, error: parsed.error };
+				errorW.set(messages.message(parsed.error));
+				return { ok: false, error: messages(parsed.error) };
 			}
 			current.completion ??= doExchange(current, parsed.code, ctx);
 			return current.completion;
@@ -375,7 +368,7 @@ export default defineFacet((host) => {
 			attempt++;
 			closePending();
 			await serialize(() => clearAccount(ctx, gone));
-			errorW.set("");
+			errorW.set(null);
 			return null;
 		}
 		return {
@@ -394,7 +387,11 @@ export default defineFacet((host) => {
 				});
 				return refreshInFlight;
 			},
-			statusNow: async () => ({ signedIn: signedInW.value, status: statusW.value, error: errorW.value }),
+			statusNow: async () => ({
+				signedIn: signedInW.value,
+				status: statusW.value,
+				error: errorW.value ? messages.render(errorW.value) : "",
+			}),
 			forgetServer: (_args, ctx) => disconnect(ctx, true),
 		};
 	});
@@ -436,7 +433,7 @@ export default defineFacet((host) => {
 				authorizationUrl: backend.authorizationUrl,
 				error: backend.error,
 				clientName: backend.clientName,
-				start: ({ clientName }, ctx) => backend.startLogin({ clientName }, ctx),
+				start: (args, ctx) => backend.startLogin(args, ctx),
 				complete: ({ redirectUrl }, ctx) => backend.completeLogin({ redirectUrl }, ctx),
 				logout: (_args, ctx) => backend.logout({}, ctx),
 				statusNow: (_args, ctx) => backend.statusNow({}, ctx),
@@ -451,7 +448,8 @@ export default defineFacet((host) => {
 			return { statusNow: (_args, ctx) => backend.statusNow({}, ctx) };
 		},
 		{
-			admit: (_params, principal) => constant(principal.kind === "worker" ? allow({}) : deny("Réservé aux agents.")),
+			admit: (_params, principal) =>
+				constant(principal.kind === "worker" ? allow({}) : deny("Workers only", messages.message("workerOnly"))),
 		},
 	);
 });

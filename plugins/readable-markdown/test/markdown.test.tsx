@@ -6,7 +6,7 @@ import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import facet from "../web.tsx";
 
 it("styles real Elanor Markdown without touching other headings and releases the page stylesheet", async () => {
-	const page = await pageStandIns({ facets: [{ name: "hermes.readable-markdown", facet }] }, ctx);
+	const page = await pageStandIns({ facets: [{ name: "satochiche.readable-markdown", facet }] }, ctx);
 	try {
 		page.render(
 			<>

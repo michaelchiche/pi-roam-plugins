@@ -60,10 +60,11 @@ function useSplit(ref: RefObject<HTMLDivElement | null>) {
 	return split;
 }
 
+const fallback = messages.in(undefined);
 const waiting: Group[] = ["decide", "readGroup"];
 const history: Group[] = ["history"];
 function Screen() {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const root = useRef<HTMLDivElement>(null);
 	const split = useSplit(root);
 	const sheet = useSheet();
@@ -79,17 +80,26 @@ function Screen() {
 		() => new Map(rows?.map((row) => [row.request, source(row, t("global"), t("report"))])),
 		[rows, t],
 	);
-	const sources = useMemo(() => Array.from(new Set(names.values())).sort((a, b) => a.localeCompare(b, "fr")), [names]);
+	// Keep the source filter stable if the person switches languages while reading.
+	const sourceKeys = useMemo(
+		() => new Map(rows?.map((row) => [row.request, source(row, fallback("global"), fallback("report"))])),
+		[rows],
+	);
+	const sources = useMemo(() => {
+		const labels = new Map<string, string>();
+		for (const [id, key] of sourceKeys) labels.set(key, names.get(id) ?? "");
+		return Array.from(labels).sort(([, a], [, b]) => a.localeCompare(b, locale ?? "en"));
+	}, [names, sourceKeys, locale]);
 	const lists = useMemo(
 		() =>
 			groups(
 				rows?.filter((row) => {
 					const name = names.get(row.request) ?? "";
-					return (!origin || name === origin) && matches(row, name, query);
+					return (!origin || sourceKeys.get(row.request) === origin) && matches(row, name, query);
 				}) ?? [],
 				tab,
 			),
-		[rows, tab, names, query, origin],
+		[rows, tab, names, sourceKeys, query, origin],
 	);
 	const [selection, setSelection] = useState<Selection>();
 	const [initial, setInitial] = useState(true);
@@ -107,7 +117,8 @@ function Screen() {
 	const returnToSearch = useRef(false);
 	useLayoutEffect(() => {
 		// A click can leave focus on the rail, outside the new view’s command scope.
-		if (document.activeElement?.closest("[data-hermes-inbox-open]")) focus.current?.focus({ preventScroll: true });
+		if (document.activeElement?.closest("[data-satochiche-inbox-open]"))
+			focus.current?.focus({ preventScroll: true });
 	}, []);
 	const scroll = useRef(0);
 	const restored = useRef<RequestId>(undefined);
@@ -220,8 +231,8 @@ function Screen() {
 		<div
 			ref={root}
 			className={s.inbox}
-			lang="fr"
-			data-hermes-inbox=""
+			lang={t("lang")}
+			data-satochiche-inbox=""
 			data-split={split ? "yes" : "no"}
 			data-selected={id ? "yes" : "no"}
 		>
@@ -294,13 +305,15 @@ function Screen() {
 						</div>
 						<select aria-label={t("filter")} value={origin} onChange={(e) => setOrigin(e.currentTarget.value)}>
 							<option value="">{t("all")}</option>
-							{origin && !sources.includes(origin) && (
+							{origin && !sources.some(([key]) => key === origin) && (
 								<option value={origin} disabled>
 									{t("sourceGone")}
 								</option>
 							)}
-							{sources.map((name) => (
-								<option key={name}>{name}</option>
+							{sources.map(([key, name]) => (
+								<option key={key} value={key}>
+									{name}
+								</option>
 							))}
 						</select>
 					</div>
@@ -390,20 +403,14 @@ function Screen() {
 }
 
 // Absolute, local timestamps: the exact time also remains available to assistive technology.
-const dayTime = new Intl.DateTimeFormat("fr-FR", {
-	day: "numeric",
-	month: "short",
-	hour: "2-digit",
-	minute: "2-digit",
-});
-const fullTime = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
 function Stamp({ at }: { at: EpochMs }) {
+	const { t } = useMessages(messages);
 	if (at === NO_TIME) return null;
 	const date = new Date(at);
-	const label = fullTime.format(date);
+	const label = t("fullTime", at);
 	return (
 		<time dateTime={date.toISOString()} title={label}>
-			{dayTime.format(date)}
+			{t("dayTime", at)}
 		</time>
 	);
 }

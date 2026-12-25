@@ -1,5 +1,5 @@
 {
-	"name": "hermes-flint",
+	"name": "satochiche-flint",
 	"version": "0.1.0",
 	"license": "MIT",
 	"type": "module",
@@ -27,6 +27,6 @@
 	"dependencies": {
 		"chart.js": "4.6.3",
 		"flint-chart": "1.2.2",
-		"hermes-visualizations": "file:../visualizations"
+		"satochiche-visualizations": "file:../visualizations"
 	}
 }

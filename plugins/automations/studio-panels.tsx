@@ -2,6 +2,7 @@ import { AutoAwesomeIcon, CallSplitIcon, CheckIcon, CloseIcon, EditIcon } from "
 import { type ReactNode, useState } from "react";
 import { actions, preview, stepTitle } from "./editor-fields.tsx";
 import { groupIndices } from "./engine.ts";
+import { english, type Text, useText } from "./language.ts";
 import type { Draft, Params } from "./model.ts";
 import { planSource } from "./plan-source.ts";
 import s from "./studio.module.css";
@@ -17,11 +18,12 @@ export function Panel({
 	children: ReactNode;
 	footer?: ReactNode;
 }) {
+	const t = useText();
 	return (
 		<div className={s.panel}>
 			<div className={s.header}>
 				<strong>{title}</strong>
-				<button className={s.icon} type="button" aria-label="Fermer le panneau" onClick={close}>
+				<button className={s.icon} type="button" aria-label={t("Close panel", "Fermer le panneau")} onClick={close}>
 					<CloseIcon />
 				</button>
 			</div>
@@ -30,11 +32,12 @@ export function Panel({
 		</div>
 	);
 }
-export function boundary(flow: Draft, index: number) {
-	if (index < 0) return "Lancement";
+export function boundary(flow: Draft, index: number, t: Text = english) {
+	if (index < 0) return t("Start", "Lancement");
 	const slots = groupIndices(flow, index);
-	if (slots.length > 1) return `Groupe ${slots.map((i) => i + 1).join(", ")}`;
-	return `${index + 1}. ${stepTitle(flow.steps[index])}`;
+	if (slots.length > 1)
+		return t(`Group ${slots.map((i) => i + 1).join(", ")}`, `Groupe ${slots.map((i) => i + 1).join(", ")}`);
+	return `${index + 1}. ${stepTitle(flow.steps[index], t)}`;
 }
 export function AddPanel({
 	flow,
@@ -51,6 +54,7 @@ export function AddPanel({
 	close: () => void;
 	connect: (to: number) => void;
 }) {
+	const t = useText();
 	const [choices, choose] = useState<number[]>([]);
 	const next = after < 0 ? 0 : groupIndices(flow, after).at(-1)! + 1;
 	const following = groupIndices(flow, next);
@@ -58,11 +62,15 @@ export function AddPanel({
 	const limit = Math.min(20 - flow.steps.length, parallel ? 3 - following.length : 3);
 	const kind = parallel ? "branch" : "insert";
 	const caption =
-		choices.length > 1 ? `Créer ${choices.length} branches` : parallel ? "Créer la branche" : "Ajouter l’étape";
+		choices.length > 1
+			? t(`Create ${choices.length} branches`, `Créer ${choices.length} branches`)
+			: parallel
+				? t("Create branch", "Créer la branche")
+				: t("Add step", "Ajouter l’étape");
 	const targets = flow.steps.map((item, index) => ({ item, index })).slice(next + following.length);
 	return (
 		<Panel
-			title={edge ? "Insérer une étape" : "Ajouter ou relier"}
+			title={edge ? t("Insert a step", "Insérer une étape") : t("Add or connect", "Ajouter ou relier")}
 			close={close}
 			footer={
 				<button
@@ -73,7 +81,7 @@ export function AddPanel({
 						add(
 							kind,
 							choices.map((i) => {
-								const action = actions[i];
+								const action = actions(t)[i];
 								return next > 0 && [1, 2, 3].includes(i) ? `${action.prompt}\n{{previous}}` : action.prompt;
 							}),
 						)
@@ -84,13 +92,13 @@ export function AddPanel({
 			}
 		>
 			<div>
-				<p className={s.note}>Après</p>
-				<strong>{boundary(flow, after)}</strong>
+				<p className={s.note}>{t("After", "Après")}</p>
+				<strong>{boundary(flow, after, t)}</strong>
 			</div>
 			{following.length > 0 && (
 				<div className={s.modes}>
 					<button type="button" aria-pressed={!parallel} onClick={() => mode(false)}>
-						Insérer
+						{t("Insert", "Insérer")}
 					</button>
 					<button
 						type="button"
@@ -98,39 +106,59 @@ export function AddPanel({
 						disabled={following.length >= 3}
 						onClick={() => mode(true)}
 					>
-						En parallèle
+						{t("In parallel", "En parallèle")}
 					</button>
 				</div>
 			)}
 			{following.length === 3 && (
-				<p className={s.note}>Le groupe suivant contient déjà trois agents. Insérez un autre groupe avant lui.</p>
+				<p className={s.note}>
+					{t(
+						"The next group already has three agents. Insert another group before it.",
+						"Le groupe suivant contient déjà trois agents. Insérez un autre groupe avant lui.",
+					)}
+				</p>
 			)}
 			{limit < 1 ? (
 				<p className={s.note}>
-					La limite de 20 étapes est atteinte. Vous pouvez encore réorganiser les étapes existantes.
+					{t(
+						"You’ve reached the 20-step limit. You can still rearrange existing steps.",
+						"La limite de 20 étapes est atteinte. Vous pouvez encore réorganiser les étapes existantes.",
+					)}
 				</p>
 			) : (
 				<>
 					<p className={s.note}>
 						{parallel
-							? `En même temps que ${boundary(flow, next)}. L’accord porte sur tout le groupe.`
+							? t(
+									`Alongside ${boundary(flow, next, t)}. Approval applies to the whole group.`,
+									`En même temps que ${boundary(flow, next, t)}. L’accord porte sur tout le groupe.`,
+								)
 							: following.length
-								? `Avant ${boundary(flow, next)}. Toutes les branches précédentes doivent avoir répondu.`
-								: "La nouvelle étape attend toutes les réponses du groupe précédent."}
+								? t(
+										`Before ${boundary(flow, next, t)}. All preceding branches must reply first.`,
+										`Avant ${boundary(flow, next, t)}. Toutes les branches précédentes doivent avoir répondu.`,
+									)
+								: t(
+										"The new step waits for all replies from the previous group.",
+										"La nouvelle étape attend toutes les réponses du groupe précédent.",
+									)}
 					</p>
 					<button type="button" className={s.button} onClick={() => add(kind, [""])}>
 						<EditIcon />
-						Écrire un prompt
+						{t("Write a prompt", "Écrire un prompt")}
 					</button>
 					<div>
-						<strong>Actions prêtes à utiliser</strong>
+						<strong>{t("Ready-made actions", "Actions prêtes à utiliser")}</strong>
 						<p className={s.note}>
 							{limit === 1
-								? "Une seule place disponible."
-								: `Sélectionnez jusqu’à ${limit} actions à exécuter en parallèle.`}
+								? t("Only one slot available.", "Une seule place disponible.")
+								: t(
+										`Select up to ${limit} actions to run in parallel.`,
+										`Sélectionnez jusqu’à ${limit} actions à exécuter en parallèle.`,
+									)}
 						</p>
 						<div className={s.choices}>
-							{actions.map((action, i) => {
+							{actions(t).map((action, i) => {
 								const checked = choices.includes(i);
 								return (
 									<button
@@ -149,19 +177,27 @@ export function AddPanel({
 							})}
 						</div>
 						{choices.length > limit && (
-							<p role="alert">Retirez {choices.length - limit} sélection(s) pour ce groupe.</p>
+							<p role="alert">
+								{t("Remove", "Retirez")} {choices.length - limit}{" "}
+								{t("selection(s) from this group.", "sélection(s) pour ce groupe.")}
+							</p>
 						)}
 					</div>
 				</>
 			)}
 			{targets.length > 0 && (
 				<details className={s.targets}>
-					<summary>Relier une étape existante</summary>
-					<p className={s.note}>Choisissez l’étape à déplacer juste après ce groupe.</p>
+					<summary>{t("Connect an existing step", "Relier une étape existante")}</summary>
+					<p className={s.note}>
+						{t(
+							"Choose a step to move directly after this group.",
+							"Choisissez l’étape à déplacer juste après ce groupe.",
+						)}
+					</p>
 					{targets.map(({ item, index }) => (
 						<button type="button" className={s.choice} key={item.key} onClick={() => connect(index)}>
 							<CallSplitIcon />
-							{index + 1}. {stepTitle(item)}
+							{index + 1}. {stepTitle(item, t)}
 						</button>
 					))}
 				</details>
@@ -182,11 +218,16 @@ export function Simulation({
 	show: (next: number) => void;
 	close: () => void;
 }) {
+	const t = useText();
 	const ids = groupIndices(flow, index);
 	const end = ids.at(-1)! + 1;
 	const agreement = flow.steps[index].approval;
 	const more = end < flow.steps.length;
-	const d2 = planSource(flow, flow.steps.map(stepTitle));
+	const d2 = planSource(
+		flow,
+		flow.steps.map((item) => stepTitle(item, t)),
+		t,
+	);
 	return (
 		<Panel
 			title="Simulation"
@@ -199,42 +240,53 @@ export function Simulation({
 						disabled={index === 0}
 						onClick={() => show(groupIndices(flow, index - 1)[0])}
 					>
-						Retour
+						{t("Back", "Retour")}
 					</button>
 					<button type="button" className={s.primary} onClick={() => (more ? show(end) : close())}>
-						{more ? "Groupe suivant" : "Terminer"}
+						{more ? t("Next group", "Groupe suivant") : t("Finish", "Terminer")}
 					</button>
 				</>
 			}
 		>
 			<p className={s.note}>
-				Exemple local. Les réponses entre crochets sont fictives. Aucun modèle, outil ou serveur Mastra n’est
-				appelé.
+				{t(
+					"Local example. Replies in brackets are fictional. No model, tool or Mastra server is contacted.",
+					"Exemple local. Les réponses entre crochets sont fictives. Aucun modèle, outil ou serveur Mastra n’est appelé.",
+				)}
 			</p>
 			{agreement && (
 				<strong className={s.warning}>
-					Votre accord sera nécessaire avant {ids.length > 1 ? "ce groupe" : "cette étape"}.
+					{t("Your approval will be needed before", "Votre accord sera nécessaire avant")}{" "}
+					{ids.length > 1 ? t("this group", "ce groupe") : t("this step", "cette étape")}.
 				</strong>
 			)}
 			<strong>
-				{ids.length > 1 ? `${ids.length} agents en parallèle` : `Étape ${index + 1} sur ${flow.steps.length}`}
+				{ids.length > 1
+					? t(`${ids.length} agents in parallel`, `${ids.length} agents en parallèle`)
+					: t(`Step ${index + 1} of ${flow.steps.length}`, `Étape ${index + 1} sur ${flow.steps.length}`)}
 			</strong>
 			{ids.map((i) => (
 				<div key={flow.steps[i].key} className={s.example}>
 					<strong>
-						{i + 1}. {stepTitle(flow.steps[i])}
+						{i + 1}. {stepTitle(flow.steps[i], t)}
 					</strong>
-					<small>{flow.steps[i].model || flow.model || "Modèle du projet"}</small>
-					<div>{preview(flow, i, values)}</div>
+					<small>{flow.steps[i].model || flow.model || t("Project model", "Modèle du projet")}</small>
+					<div>{preview(flow, i, values, t)}</div>
 				</div>
 			))}
 			<p className={s.note}>
 				{more
-					? `Après ${ids.length > 1 ? "toutes les réponses" : "la réponse"} : ${boundary(flow, end)}.`
-					: "Fin du workflow. Le résultat réel sera disponible dans Historique."}
+					? t(
+							`After ${ids.length > 1 ? "all replies" : "the reply"}: ${boundary(flow, end, t)}.`,
+							`Après ${ids.length > 1 ? "toutes les réponses" : "la réponse"} : ${boundary(flow, end, t)}.`,
+						)
+					: t(
+							"End of workflow. The actual result will appear in History.",
+							"Fin du workflow. Le résultat réel sera disponible dans Historique.",
+						)}
 			</p>
 			<details className={s.targets}>
-				<summary>Source D2 du workflow</summary>
+				<summary>{t("Workflow D2 source", "Source D2 du workflow")}</summary>
 				<pre>{d2}</pre>
 			</details>
 		</Panel>

@@ -1,10 +1,11 @@
 import { Composer } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { ChatBubbleIcon, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
+import { ChatBubbleIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { capture, type Snapshot, type Subject } from "./annotation.ts";
+import { messages } from "./messages.ts";
 import s from "./review.module.css";
 import { Review } from "./review.tsx";
 
@@ -123,6 +124,7 @@ function watchPictures(area: Element, conversation: string, narrow: boolean, set
 }
 
 function PictureAction({ bar, open }: { bar: Element; open: Open }) {
+	const { t } = useMessages(messages);
 	const viewer = bar.closest("[role=dialog]");
 	const buttons = viewer?.querySelectorAll<HTMLButtonElement>(
 		":scope > button[data-icon-button]:not([data-direction])",
@@ -140,7 +142,7 @@ function PictureAction({ bar, open }: { bar: Element; open: Open }) {
 	return createPortal(
 		<button type="button" className={s.viewer} data-annotate-picture="" onClick={annotate}>
 			<ChatBubbleIcon />
-			Annoter
+			{t("annotate")}
 		</button>,
 		bar,
 	);
@@ -157,20 +159,24 @@ export function ReviewBridge({ where }: ComposerButtonProps) {
 	);
 }
 function Writer({ session, conversation }: { session: SessionId; conversation: string }) {
+	const { t } = useMessages(messages);
 	const actions = Composer.useActions();
 	const narrow = useNarrowViewport();
 	const anchor = useRef<HTMLTemplateElement>(null);
 	const [bar, setBar] = useState<Element>();
 	const [image, setImage] = useState<Snapshot>();
 	const [error, setError] = useState(false);
-	const open = useCallback<Open>((el, subject, dark) => {
-		try {
-			setImage(capture(el, subject, dark));
-			setError(false);
-		} catch {
-			setError(true);
-		}
-	}, []);
+	const open = useCallback<Open>(
+		(el, subject, dark) => {
+			try {
+				setImage(capture(el, subject, dark, t));
+				setError(false);
+			} catch {
+				setError(true);
+			}
+		},
+		[t],
+	);
 	const close = useCallback(() => setImage(undefined), []);
 
 	useLayoutEffect(() => {
@@ -178,20 +184,24 @@ function Writer({ session, conversation }: { session: SessionId; conversation: s
 		if (!area) return;
 		writers.set(area, open);
 		for (const update of listeners) update();
-		const stop = watchPictures(area, conversation, narrow, setBar);
 		return () => {
-			stop();
 			if (writers.get(area) === open) writers.delete(area);
 			for (const update of listeners) update();
 		};
-	}, [open, narrow, conversation]);
+	}, [open]);
+
+	// A language change updates the action, not the viewer it belongs to.
+	useLayoutEffect(() => {
+		const area = anchor.current?.closest(zone);
+		if (area) return watchPictures(area, conversation, narrow, setBar);
+	}, [narrow, conversation]);
 
 	return (
 		<>
 			<template ref={anchor} className={s.anchor} />
 			{error && (
 				<button className={s.error} type="button" onClick={() => setError(false)}>
-					Image indisponible. Fermer
+					{t("unavailable")}
 				</button>
 			)}
 			{bar && <PictureAction bar={bar} open={open} />}

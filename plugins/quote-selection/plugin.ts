@@ -1,3 +1,3 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
 
-export const quotePlugin = plugin("hermes.quote");
+export const quotePlugin = plugin("satochiche.quote");

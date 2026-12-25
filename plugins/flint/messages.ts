@@ -1,0 +1,53 @@
+import { formatNumber } from "@earendil-works/pi-roam/v1";
+import { flintPlugin } from "./plugin.ts";
+
+export const messages = flintPlugin.messages({
+	en: {
+		title: "Flint chart",
+		by: (y: string, x: string) => `${y} by ${x}`,
+		data: (rows: number) => `Show data · ${formatNumber(rows)}`,
+		invalid: "Invalid chart source.",
+		canvas: "Canvas is unavailable.",
+		object: "Expected a JSON object.",
+		key: (key: string) => `Unsupported key: ${key}.`,
+		text: "Text is missing or too long.",
+		reserved: "Reserved field name.",
+		limit: "Charts are limited to 64,000 characters.",
+		json: "Invalid JSON. Check the quotes and commas.",
+		type: "Unsupported chart type.",
+		series: "Missing series field.",
+		duplicate: "Use distinct fields.",
+		rows: "Include 1 to 1,000 rows in data.",
+		value: (key: string, row: number) => `Missing or invalid value: ${key}, row ${formatNumber(row)}.`,
+		negative: "Slice values cannot be negative.",
+		tooMany: "Use at most 16 series.",
+		slices: "Use at most 32 slices with a positive total.",
+		empty: "Flint produced no data series.",
+		partial: (shown: number, total: number, field?: string) =>
+			`Partial chart: ${formatNumber(shown)} of ${formatNumber(total)} values${field ? ` for “${field}”` : ""}. The table includes all rows.`,
+	},
+	fr: {
+		title: "Graphique Flint",
+		by: (y: string, x: string) => `${y} par ${x}`,
+		data: (rows: number) => `Voir les données · ${formatNumber(rows)}`,
+		invalid: "Source non valide.",
+		canvas: "Canvas indisponible.",
+		object: "Objet JSON attendu.",
+		key: (key: string) => `Clé non prise en charge : ${key}.`,
+		text: "Texte absent ou trop long.",
+		reserved: "Nom de champ réservé.",
+		limit: "Graphique limité à 64 000 caractères.",
+		json: "JSON non valide. Vérifie les guillemets et les virgules.",
+		type: "Type de graphique non pris en charge.",
+		series: "Champ de série manquant.",
+		duplicate: "Champs identiques.",
+		rows: "Fournis entre 1 et 1 000 lignes dans data.",
+		value: (key: string, row: number) => `Valeur manquante ou invalide : ${key}, ligne ${formatNumber(row)}.`,
+		negative: "Les valeurs des secteurs ne peuvent pas être négatives.",
+		tooMany: "Affiche au plus 16 séries.",
+		slices: "Fournis au plus 32 secteurs et un total positif.",
+		empty: "Flint n’a produit aucune série.",
+		partial: (shown: number, total: number, field?: string) =>
+			`Graphique partiel : ${formatNumber(shown)} valeurs sur ${formatNumber(total)}${field ? ` pour « ${field} »` : ""}. Le tableau contient toutes les lignes.`,
+	},
+});

@@ -16,7 +16,7 @@ type Execution = Run & Required<Pick<Run, "branches" | "control">>;
 // Only our own diagnostics may be stored. A thrown fetch/worker error can contain credentials or prompt data.
 class Refused extends Error {}
 class Unavailable extends Error {}
-const inconsistent = "État Mastra incohérent avec l’exécution Pi. Aucune nouvelle session lancée.";
+const inconsistent = "Mastra state does not match the Pi run. No new session started.";
 
 function interrupt(run: Execution, error: string) {
 	run.error = error;
@@ -34,13 +34,13 @@ async function cleanup(run: Execution, io: MastraPort) {
 		...active.map((b) => io.stop(b.session)),
 	]);
 	if (remote.status === "rejected" || remote.value.status === "running" || remote.value.status === "suspended")
-		run.log.push("Arrêt de Mastra non confirmé. Aucune nouvelle consigne ne sera envoyée.");
+		run.log.push("Mastra has not confirmed it stopped. No further prompts will be sent.");
 	if (stops.some((stop) => stop.status === "rejected"))
-		run.log.push("Arrêt d’au moins une session non confirmé. Vérifiez les sessions et utilisez Stop si nécessaire.");
+		run.log.push("At least one session has not confirmed it stopped. Check the sessions and use Stop if necessary.");
 	delete run.control.cancelling;
 	delete run.control.runningPolls;
 	run.status = run.error ? "failed" : "cancelled";
-	if (!run.error) run.log.push("Orchestration annulée");
+	if (!run.error) run.log.push("Orchestration cancelled");
 	run.end = Date.now();
 }
 
@@ -54,7 +54,7 @@ async function current(run: Execution, io: MastraPort) {
 	for (;;) {
 		const view = await io.drive(event).catch((e) => {
 			throw new Unavailable(
-				e instanceof MastraError ? e.message : "Mastra indisponible. Vérifiez le service et sa configuration.",
+				e instanceof MastraError ? e.message : "Mastra unavailable. Check the service and its configuration.",
 			);
 		});
 		if (view.status !== "suspended") return view;
@@ -78,7 +78,7 @@ async function bind(run: Execution, io: MastraPort, agents: number[]) {
 	}
 	run.session = run.branches[run.index].session;
 	if (agents.some((i) => run.branches[i].phase !== "bound"))
-		interrupt(run, "Impossible de créer les sessions privées du groupe. Vérifiez le projet et les modèles.");
+		interrupt(run, "Could not create private sessions for this group. Check the project and models.");
 }
 
 async function observe(run: Execution, io: MastraPort, agents: number[]) {
@@ -88,41 +88,40 @@ async function observe(run: Execution, io: MastraPort, agents: number[]) {
 		if (reply.status === "rejected" || reply.value.state === "working") continue;
 		const i = agents[pos];
 		if (reply.value.state !== "answered")
-			throw new Refused(`Étape ${i + 1} · Aucune réponse attribuable avec certitude. Aucun renvoi automatique.`);
+			throw new Refused(`Step ${i + 1} · Could not verify the source of the reply. No automatic resend.`);
 		const output = reply.value.text;
-		if (output.length > 64000) throw new Refused(`Étape ${i + 1} · Réponse trop longue (64 000 caractères maximum).`);
+		if (output.length > 64000) throw new Refused(`Step ${i + 1} · Reply too long (64,000 characters maximum).`);
 		size += output.length;
-		if (size > 256000)
-			throw new Refused("Réponses trop longues (256 000 caractères cumulés). Consultez les sessions.");
+		if (size > 256000) throw new Refused("Replies too long (256,000 characters in total). Check the sessions.");
 		run.branches[i].phase = "done";
 		run.branches[i].output = output;
-		run.log.push(`Étape ${i + 1} · Réponse reçue`);
+		run.log.push(`Step ${i + 1} · Reply received`);
 	}
 	if (replies.some((reply) => reply.status === "rejected"))
-		throw new Unavailable("Lecture des réponses impossible. Aucun renvoi automatique.");
+		throw new Unavailable("Could not read replies. No automatic resend.");
 	if (groupIndices(run.flow, run.index).every((i) => run.branches[i].phase === "done")) {
 		try {
 			run.output = groupOutput(run, run.index);
 		} catch {
-			throw new Refused("Résultat du groupe trop long (64 000 caractères maximum). Consultez les sessions.");
+			throw new Refused("Group result too long (64,000 characters maximum). Check the sessions.");
 		}
 	}
 }
 
 async function prepare(run: Execution, io: MastraPort): Promise<Dispatch | undefined> {
-	if (!(await io.allowed())) throw new Refused("Propriétaire ou projet Coding indisponible.");
+	if (!(await io.allowed())) throw new Refused("Owner or Coding project unavailable.");
 	const view = await current(run, io);
 	run.status = "running";
 	switch (view.status) {
 		case "running":
 			run.control.runningPolls = (run.control.runningPolls ?? 0) + 1;
 			if (run.control.runningPolls >= 30)
-				throw new Refused("Mastra reste en cours de transition après 30 vérifications. Vérifiez le service.");
+				throw new Refused("Mastra is still in transition after 30 checks. Check the service.");
 			return;
 		case "missing":
-			throw new Refused("Exécution introuvable dans Mastra. Aucun redémarrage automatique.");
+			throw new Refused("Run not found in Mastra. No automatic restart.");
 		case "failed":
-			throw new Refused("Mastra a signalé un échec du workflow.");
+			throw new Refused("Mastra reported a workflow failure.");
 		case "cancelled":
 			run.control.cancelling = true;
 			return;
@@ -147,7 +146,7 @@ async function prepare(run: Execution, io: MastraPort): Promise<Dispatch | undef
 		if (!needsApproval || view.approval !== first || group.some((i) => run.branches[i].phase !== "pending"))
 			throw new Refused(inconsistent);
 		run.status = "waiting";
-		run.log.push(`Étape ${first + 1} · Validation requise avant le groupe`);
+		run.log.push(`Step ${first + 1} · Approval required before the group`);
 		return;
 	}
 	const { agents } = view;
@@ -165,11 +164,11 @@ async function prepare(run: Execution, io: MastraPort): Promise<Dispatch | undef
 		try {
 			return render(run.flow, i, run.params, run.output);
 		} catch {
-			throw new Refused(`Étape ${i + 1} · Consigne générée trop longue (64 000 caractères maximum).`);
+			throw new Refused(`Step ${i + 1} · Generated prompt too long (64,000 characters maximum).`);
 		}
 	});
 	if (phase === "pending") {
-		for (const i of agents) run.log.push(`Étape ${i + 1} · Ouverture d’une session privée`);
+		for (const i of agents) run.log.push(`Step ${i + 1} · Opening a private session`);
 		return () => bind(run, io, agents);
 	}
 	if (phase !== "bound" || agents.some((i) => !run.branches[i].session)) throw new Refused(inconsistent);
@@ -177,12 +176,12 @@ async function prepare(run: Execution, io: MastraPort): Promise<Dispatch | undef
 	// we may have to fail without an answer, but we will never submit the same prompt again.
 	for (const i of agents) {
 		run.branches[i].phase = "sent";
-		run.log.push(`Étape ${i + 1} · Envoi`);
+		run.log.push(`Step ${i + 1} · Sending`);
 	}
 	return async () => {
 		const results = await Promise.allSettled(agents.map((i, j) => io.send(i, run.branches[i].session, prompts[j])));
 		for (const [pos, result] of results.entries())
-			if (result.status === "rejected") run.log.push(`Étape ${agents[pos] + 1} · Envoi non confirmé, aucun renvoi.`);
+			if (result.status === "rejected") run.log.push(`Step ${agents[pos] + 1} · Send not confirmed. No resend.`);
 	};
 }
 
@@ -207,7 +206,7 @@ export async function executeMastra(run: Run, io: MastraPort, shutdown?: AbortSi
 			if (e instanceof Unavailable) {
 				run.control.failures = (run.control.failures ?? 0) + 1;
 				if (run.control.failures >= 3) interrupt(execution, e.message);
-			} else interrupt(execution, e instanceof Refused ? e.message : "Traitement du workflow impossible.");
+			} else interrupt(execution, e instanceof Refused ? e.message : "Could not process the workflow.");
 		}
 	}
 	await checkpoint(run, before, io, dispatch, shutdown);

@@ -22,7 +22,7 @@ export function stages(flow: Flow) {
 
 // Validate the local run's allowed boundaries before accepting any returned stage.
 export function view(flow: Flow, raw: unknown): MastraView {
-	const invalid = () => new MastraError("État Mastra incohérent. Aucune nouvelle session lancée.");
+	const invalid = () => new MastraError("Inconsistent Mastra state. No new session started.");
 	if (!raw || typeof raw !== "object") throw invalid();
 	const { status, agents, approval } = raw as MastraView;
 	const valid = (i: number) => Number.isInteger(i) && i >= 0 && i < flow.steps.length;
@@ -73,10 +73,10 @@ export function transition(run: Run, event: MastraEvent) {
 }
 export async function drive(run: Run, event: MastraEvent, signal?: AbortSignal): Promise<MastraView> {
 	const config = connection();
-	if (!config) throw new MastraError("Configurez l’URL HTTPS et le fichier de clé Mastra sur le serveur Pi.");
+	if (!config) throw new MastraError("Configure the Mastra HTTPS URL and key file on the Pi server.");
 	const { endpoint, credential } = config;
 	const token = await readKey(credential).catch(() => {
-		throw new MastraError("Identifiant Mastra Automations indisponible sur le serveur Pi.");
+		throw new MastraError("Mastra Automations credentials unavailable on the Pi server.");
 	});
 	const timeout = AbortSignal.timeout(15000);
 	const res = await fetch(endpoint, {
@@ -86,11 +86,11 @@ export async function drive(run: Run, event: MastraEvent, signal?: AbortSignal):
 		headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
 		body: JSON.stringify(transition(run, event)),
 	}).catch(() => {
-		throw new MastraError("Mastra indisponible. Vérifiez la connexion au serveur.");
+		throw new MastraError("Mastra unavailable. Check the server connection.");
 	});
 	if (!res.ok) {
 		await res.body?.cancel();
-		throw new MastraError(`Mastra a refusé la transition (HTTP ${res.status}).`);
+		throw new MastraError(`Mastra rejected the transition (HTTP ${res.status}).`);
 	}
 	return view(run.flow, await res.json().catch(() => null));
 }

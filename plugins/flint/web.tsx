@@ -1,16 +1,19 @@
-import { collect, defineFacet } from "@earendil-works/pi-roam/v1";
+import { collect, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { Chart } from "chart.js/auto";
-import { Renderers, type RenderProps } from "hermes-visualizations/contract.web";
 import { useEffect, useRef, useState } from "react";
+import { Renderers, type RenderProps } from "satochiche-visualizations/contract.web";
 import styles from "./chart.module.css";
 import { chartFor, spec } from "./flint.ts";
+import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
 	collect(self, Renderers, [
 		{
 			language: "flint",
 			label: "Flint",
-			title: "Graphique Flint",
+			title: messages("title"),
 			filename: "flint.json",
 			kind: "chart",
 			component: Plot,
@@ -19,37 +22,39 @@ export default defineFacet((_host, self) => {
 });
 
 function Plot({ source, dark, report, media }: RenderProps) {
+	const { t, locale } = useMessages(messages);
 	const [rows, setRows] = useState<ReturnType<typeof spec> & { notice?: string }>();
 	const [showRows, setShowRows] = useState(false);
 	const canvas = useRef<HTMLCanvasElement>(null);
 	useEffect(() => {
 		const el = canvas.current!;
 		try {
-			const data = spec(source);
-			if (!el.getContext("2d")) throw Error("Canvas indisponible.");
-			const { notice, ...config } = chartFor(data.input, dark);
+			const data = spec(source, t);
+			if (!el.getContext("2d")) throw Error(t("canvas"));
+			const { notice, ...config } = chartFor(data.input, dark, t);
+			config.options.locale = locale ?? "en";
 			const chart = new Chart(el, config);
 			media.current = el;
 			setRows({ ...data, notice });
-			report({ kind: "ready", title: data.title });
+			report({ kind: "ready", title: data.title, subject: { title: t("title"), filename: "flint.json" } });
 			return () => {
 				media.current = null;
 				chart.destroy();
 			};
 		} catch (e) {
 			Chart.getChart(el)?.destroy();
-			report({ kind: "error", reason: e instanceof Error ? e.message : "Source non valide." });
+			report({ kind: "error", reason: e instanceof Error ? e.message : t("invalid") });
 		}
-	}, [source, dark, report, media]);
+	}, [source, dark, report, media, t, locale]);
 	return (
 		<>
 			<div className={styles.plot} hidden={!rows}>
-				<canvas ref={canvas} role="img" aria-label={rows?.title ?? "Graphique Flint"} />
+				<canvas ref={canvas} role="img" aria-label={rows?.title ?? t("title")} />
 			</div>
 			{rows?.notice && <output>{rows.notice}</output>}
 			{rows ? (
 				<details className={styles.table} onToggle={(event) => setShowRows(event.currentTarget.open)}>
-					<summary>Voir les données · {rows.values.length}</summary>
+					<summary>{t("data", rows.values.length)}</summary>
 					{showRows ? (
 						<div className={styles.rows}>
 							<table>

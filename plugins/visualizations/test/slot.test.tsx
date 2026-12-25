@@ -29,7 +29,7 @@ it("reserves all registered languages for visuals, even beyond the preview limit
 		{
 			builtIns: ["things", "transcript", "mentions", "preferences"],
 			facets: [
-				{ name: "hermes.visualizations", facet: core },
+				{ name: "satochiche.visualizations", facet: core },
 				{ name: "test.engines", facet: engines },
 			],
 			components: [
@@ -63,8 +63,11 @@ it("reserves all registered languages for visuals, even beyond the preview limit
 			</article>,
 		);
 		const article = await page.screen.findByRole("article");
-		assert.equal(article.querySelectorAll("[data-hermes-visual]").length, 12);
+		assert.equal(article.querySelectorAll("[data-satochiche-visual]").length, 12);
 		assert.equal(article.querySelector("[data-reserved]")?.textContent, "custom,new-plot");
+		assert.equal((await page.screen.findAllByText("Rendering…")).length, 12);
+		page.behavior.setLanguage("fr");
+		assert.equal((await page.screen.findAllByText("Rendu…")).length, 12);
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);

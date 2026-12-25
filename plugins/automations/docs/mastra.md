@@ -1,4 +1,31 @@
-# Automations 0.3 — Mastra et Pi
+# Automations 0.3 — Mastra and Pi
+
+**Optional integration.** Routines and sequential workflows run locally without this service. The canvas can also simulate a workflow locally. Running a workflow with `workflow: true, mastra: true` requires a separate service implementing the protocol below. This repository does not include that service. A standard Mastra Studio endpoint is not sufficient.
+
+## Server setup
+
+Set both variables in the Pi server process environment and restart that server:
+
+- `PI_AUTOMATIONS_MASTRA_URL`: full HTTPS URL of the dedicated POST endpoint. Do not include credentials, query parameters or a fragment. Redirects are rejected.
+- `PI_AUTOMATIONS_MASTRA_KEY_FILE`: absolute path to a private regular file owned by the Pi process user (mode `0600`, no symlinks). It must contain a 48-character token using only ASCII letters, digits, `_` and `-`. Keep it out of version control.
+
+If the configuration is missing or invalid, a Mastra run fails rather than falling back to sequential execution. The server uses a 15-second timeout per request.
+
+## Service contract
+
+Pi sends JSON with Bearer authentication. The body contains `id` (run UUID), `stages` (an ordered array of `{size, approval}` groups) and `op` (`start`, `inspect`, `cancel`, `answer` or `approve`). Only `answer` and `approve` include `index`, the absolute zero-based step number. The service must handle repeated events without advancing twice. The request contains no project identifiers, prompts or replies.
+
+The response contains `status` and an `agents` array. For `suspended`, return either one to three distinct step indices in the same group or an empty array with `approval` set to the pending group leader’s index. For `running`, `success`, `failed`, `cancelled` and `missing`, return an empty array and omit `approval`. Pi validates responses against the saved workflow and recorded decisions. See [the client](../mastra-api.ts) and [the executor](../mastra-executor.ts).
+
+## Execution and recovery
+
+Pi starts private sessions in the same project folder. Steps in a group can run concurrently; all must finish before the next group starts. A workflow supports up to 20 steps with at most three per group. Approval applies to a whole group. Sessions share the project’s permissions and filesystem, **not** an isolated sandbox. Pi keeps prompts and replies in the owner’s history in plain text. Models and tools may receive these prompts.
+
+Pi records each reply before notifying the service. It retries transport failures, not ambiguous prompt deliveries. If a run fails, review the log and any files or external actions before starting again. Stopping a run requests cancellation of both the service run and active Pi sessions. It does not undo changes. Run only one service instance per backing database when using process-local serialization. Rotating Pi history does not remove remote state.
+
+The regular tests use disposable Pi instances. The optional [integration test](../test/mastra-integration.ts) requires a separate loopback test service and a dummy credential. Never point it at a live instance.
+
+## Français · Mastra et Pi
 
 Opt-in `workflow: true, mastra: true`. Les routines et les workflows sans cette option restent dans le moteur V1. La table `accounts` reste en version 1 (nouveaux champs JSON optionnels), `Store` et le tableau de bord passent à la version 4. La proposition conversationnelle reste une proposition V1 : pas de commande d’activation ou de lancement pour un agent.
 

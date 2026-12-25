@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { createLanguage } from "@earendil-works/pi-roam/v1";
 import { chartFor, spec } from "../flint.ts";
+import { messages } from "../messages.ts";
+
+const fr = messages.in(createLanguage("fr", { catalogs: new Map(), own: new Map(), locales: [] }, () => assert.fail()));
 
 const data = [
 	{ étape: "Lecture", durée: 4 },
@@ -111,6 +115,19 @@ it("reports category truncation without dropping rows from the table", () => {
 	const result = chartFor(chart.input, false);
 	const shown = result.data.datasets[0].data.length;
 	assert.ok(shown < 150);
-	assert.ok(result.notice?.includes(`${shown} valeurs sur 150`));
+	assert.ok(result.notice?.includes(`${shown} of 150 values`));
+	assert.ok(chartFor(chart.input, false, fr).notice?.includes(`${shown} valeurs sur 150`));
 	assert.deepEqual(chart.values, data);
+});
+
+it("localizes generated titles and validation without translating the user's columns or explicit title", () => {
+	const raw = JSON.stringify({ ...base, title: undefined });
+	assert.equal(spec(raw).title, "durée by étape");
+	assert.equal(spec(raw, fr).title, "durée par étape");
+	assert.equal(spec(JSON.stringify(base)).title, base.title);
+	assert.throws(() => spec("{"), /Invalid JSON/);
+	assert.throws(() => spec("{", fr), /JSON non valide/);
+	const invalidRow = JSON.stringify({ ...base, data: [{}] });
+	assert.throws(() => spec(invalidRow), /étape, row 1/);
+	assert.throws(() => spec(invalidRow, fr), /étape, ligne 1/);
 });

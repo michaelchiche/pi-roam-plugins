@@ -65,7 +65,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 					try {
 						apply(state, cmd, Date.now());
 					} catch (e) {
-						return e instanceof Error ? e.message : "Action invalide.";
+						return e instanceof Error ? e.message : "Invalid action.";
 					}
 					tx.put(rows, record(person, state));
 					return "";
@@ -93,7 +93,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>) {
 	host.serve(
 		Automations,
 		(_params, principal, _grant, self) => {
-			if (principal.kind !== "person") throw new Error("Une personne est requise.");
+			if (principal.kind !== "person") throw new Error("A person is required.");
 			const person = principal.person;
 			const store = self.get(Store, {});
 			return {

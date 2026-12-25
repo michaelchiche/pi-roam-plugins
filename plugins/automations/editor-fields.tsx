@@ -4,6 +4,7 @@ import { useComponent, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { TextField } from "./dashboard-ui.tsx";
 import { groupIndices, parameters, render } from "./engine.ts";
+import { english, type Text, useText } from "./language.ts";
 import type { Draft, Flow, Params, Project, Step } from "./model.ts";
 export function stepByStep(items: Step[]) {
 	const following = items.slice(1).filter((item) => !item.parallel);
@@ -14,42 +15,52 @@ export function step(prompt = ""): Step {
 	return { prompt, approval: false, condition: "", retries: 0 };
 }
 
-export const actions = [
+export const actions = (t: Text) => [
 	{
-		title: "Analyser les changements",
-		prompt:
+		title: t("Analyze changes", "Analyser les changements"),
+		prompt: t(
+			"Review local Git changes. If there are none, review the latest commit. Summarize the files and behaviors that changed. Do not edit anything.",
 			"Examine les changements Git locaux. S’il n’y en a pas, examine le dernier commit. Résume les fichiers et les comportements modifiés. Ne modifie rien.",
+		),
 	},
 	{
-		title: "Repérer les risques",
-		prompt:
+		title: t("Identify risks", "Repérer les risques"),
+		prompt: t(
+			"Use the previous analysis or local changes to identify regression risks and rank them by severity. Do not edit anything.",
 			"À partir de l’analyse précédente ou des changements locaux, relève les risques de régression et classe-les par gravité. Ne modifie rien.",
+		),
 	},
 	{
-		title: "Proposer des tests",
-		prompt:
+		title: t("Suggest tests", "Proposer des tests"),
+		prompt: t(
+			"Use the changes and the context of this session to suggest a short list of priority tests and expected results. Do not edit anything or run tests.",
 			"À partir des changements et du contexte de cette session, propose une courte liste de tests prioritaires avec les résultats attendus. Ne modifie rien et n’exécute pas de test.",
+		),
 	},
 	{
-		title: "Faire une synthèse",
-		prompt:
+		title: t("Summarize", "Faire une synthèse"),
+		prompt: t(
+			"Summarize the results of the previous steps in five points and suggest what to do next. Do not edit anything.",
 			"Résume les résultats des étapes précédentes en cinq points et indique la prochaine action utile. Ne modifie rien.",
+		),
 	},
 	{
-		title: "Bilan du jour",
-		prompt:
+		title: t("Daily recap", "Bilan du jour"),
+		prompt: t(
+			"Summarize the changes to this project over the past 24 hours and list what needs checking. Do not edit anything.",
 			"Résume les changements des dernières 24 heures dans ce projet et les points à vérifier, sans rien modifier.",
+		),
 	},
 ];
-export function stepTitle(item: Step) {
+export function stepTitle(item: Step, t: Text = english) {
 	return (
 		item.title?.trim() ||
-		actions.find((a) => a.prompt === item.prompt || `${a.prompt}\n{{previous}}` === item.prompt)?.title ||
+		actions(t).find((a) => a.prompt === item.prompt || `${a.prompt}\n{{previous}}` === item.prompt)?.title ||
 		item.prompt.trim().split("\n")[0].slice(0, 65) ||
-		"Consigne libre"
+		t("Custom prompt", "Consigne libre")
 	);
 }
-export function draft(project: string, example?: "routine" | "workflow"): Flow {
+export function draft(project: string, example?: "routine" | "workflow", t: Text = english): Flow {
 	const flow: Flow = {
 		id: "",
 		project,
@@ -60,9 +71,13 @@ export function draft(project: string, example?: "routine" | "workflow"): Flow {
 		steps: [step()],
 		name: "",
 	};
-	if (example === "routine") return { ...flow, steps: [step(actions[4].prompt)] };
+	if (example === "routine") return { ...flow, steps: [step(actions(t)[4].prompt)] };
 	if (example === "workflow")
-		return { ...flow, name: "Revue de code", steps: [step(actions[0].prompt), step(actions[2].prompt)] };
+		return {
+			...flow,
+			name: t("Code review", "Revue de code"),
+			steps: [step(actions(t)[0].prompt), step(actions(t)[2].prompt)],
+		};
 	return flow;
 }
 
@@ -74,6 +89,7 @@ export function Picker({
 	label,
 	hint,
 }: { items: { label: string; value: string }[]; label: string; hint?: string } & Selection) {
+	const t = useText();
 	const popup = usePopup();
 	return (
 		<Field.Root>
@@ -88,7 +104,7 @@ export function Picker({
 				}}
 			>
 				<Dropdown.Trigger disabled={!items.length}>
-					<Dropdown.Value placeholder="Choisir un projet" />
+					<Dropdown.Value placeholder={t("Choose a project", "Choisir un projet")} />
 					<Dropdown.Icon />
 				</Dropdown.Trigger>
 				<Dropdown.Portal>
@@ -111,9 +127,10 @@ export function Picker({
 	);
 }
 export function ProjectPicker({ projects, value, change }: { projects: Project[] } & Selection) {
+	const t = useText();
 	return (
 		<Picker
-			label="Projet"
+			label={t("Project", "Projet")}
 			items={projects.map((p) => ({ label: p.name, value: p.id }))}
 			value={value}
 			change={change}
@@ -121,8 +138,8 @@ export function ProjectPicker({ projects, value, change }: { projects: Project[]
 				value
 					? undefined
 					: projects.length
-						? "Choisissez un projet disponible."
-						: "Créez un projet dans Coding pour continuer."
+						? t("Choose an available project.", "Choisissez un projet disponible.")
+						: t("Create a project in Coding to continue.", "Créez un projet dans Coding pour continuer.")
 			}
 		/>
 	);
@@ -134,25 +151,29 @@ export function Models({
 	number,
 	inherited,
 }: { project: string; number?: number; inherited?: string } & Selection) {
-	const label = number ? `Modèle de l’étape ${number}` : "Modèle";
-	const fallback = inherited ? `Du workflow · ${inherited}` : "Par défaut du projet";
+	const t = useText();
+	const label = number ? t(`Model for step ${number}`, `Modèle de l’étape ${number}`) : t("Model", "Modèle");
+	const fallback = inherited
+		? t(`From workflow · ${inherited}`, `Du workflow · ${inherited}`)
+		: t("Project default", "Par défaut du projet");
 	const available = useComponent(ModelPicker);
 	const offered = useSessionModels(available && project ? (project as WorkspaceId) : undefined, "new");
 	if (!available || offered.kind !== "ready")
 		return (
 			<TextField
-				label={number ? label : "Modèle (facultatif)"}
+				label={number ? label : t("Model (optional)", "Modèle (facultatif)")}
 				value={value}
 				change={change}
 				placeholder={fallback}
 				max={256}
-				hint="Identifiant fournisseur/modèle"
+				hint={t("Provider/model ID", "Identifiant fournisseur/modèle")}
 			/>
 		);
 	const items = offered.rows.flatMap((row) =>
 		row.models.map((m) => ({ label: `${row.name} · ${m.name}`, value: `${row.provider}/${m.model}` })),
 	);
-	if (value && !items.some((item) => item.value === value)) items.unshift({ label: `Indisponible · ${value}`, value });
+	if (value && !items.some((item) => item.value === value))
+		items.unshift({ label: t(`Unavailable · ${value}`, `Indisponible · ${value}`), value });
 	items.unshift({ label: fallback, value: "default" });
 	return (
 		<Picker
@@ -164,16 +185,16 @@ export function Models({
 	);
 }
 
-export const thinkingLevels = [
-	{ value: "off", label: "Désactivée" },
-	{ value: "minimal", label: "Minimale" },
-	{ value: "low", label: "Faible" },
-	{ value: "medium", label: "Moyenne" },
-	{ value: "high", label: "Élevée" },
+export const thinkingLevels = (t: Text) => [
+	{ value: "off", label: t("Off", "Désactivée") },
+	{ value: "minimal", label: t("Minimal", "Minimale") },
+	{ value: "low", label: t("Low", "Faible") },
+	{ value: "medium", label: t("Medium", "Moyenne") },
+	{ value: "high", label: t("High", "Élevée") },
 ];
 
 // Examples are visual only. Neither simulation nor the D2 export dispatches anything or mutates a run.
-export function preview(flow: Draft, index: number, values: Params) {
+export function preview(flow: Draft, index: number, values: Params, t: Text = english) {
 	const inputs = Object.fromEntries(
 		parameters(flow).map((name) => [
 			name,
@@ -183,11 +204,15 @@ export function preview(flow: Draft, index: number, values: Params) {
 	const previous = groupIndices(flow, index)[0] - 1;
 	const ids = groupIndices(flow, previous);
 	const text = ids
-		.map((i) => `${ids.length > 1 ? `Étape ${i + 1} : ` : ""}[Réponse de ${stepTitle(flow.steps[i])}]`)
+		.map((i) => {
+			const label = stepTitle(flow.steps[i], t);
+			const prefix = ids.length > 1 ? t(`Step ${i + 1}: `, `Étape ${i + 1} : `) : "";
+			return prefix + t(`[Reply from ${label}]`, `[Réponse de ${label}]`);
+		})
 		.join("\n");
 	try {
-		return render(flow, index, inputs, text) || "Consigne à compléter.";
+		return render(flow, index, inputs, text) || t("Enter a prompt.", "Consigne à compléter.");
 	} catch {
-		return "Consigne trop longue pour l’aperçu.";
+		return t("Prompt too long to preview.", "Consigne trop longue pour l’aperçu.");
 	}
 }

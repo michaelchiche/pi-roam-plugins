@@ -1,2 +1,2 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
-export const favoritesPlugin = plugin("hermes.favorites");
+export const favoritesPlugin = plugin("satochiche.favorites");

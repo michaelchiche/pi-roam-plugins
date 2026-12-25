@@ -1,51 +1,57 @@
-# Inbox · Décisions et rapports
+# Inbox
 
-`hermes.inbox` ajoute dans Coding une entrée **Inbox** sous **Rechercher** (`Search` dans le shell anglais). Le raccourci et la commande « Ouvrir l’Inbox des décisions et rapports » mènent à la même vue. L’icône native en bas de la barre, la commande native et les adresses `~inbox` restent disponibles, avec le décompte de Pi.
+Open **Inbox** below **Search** in the Coding sidebar to answer requests and review reports without leaving your list. The badge counts only decisions that need your attention. Three pending questions and two reports show up as **Inbox 3**.
 
-## Utilisation
+Inbox follows Pi Roam’s language preference, with French and English built in and English as the fallback. Dates and times use your locale. Questions, answers and report content stay in their original language. Pi and the plugins that supply response forms control their own translations.
 
-- **À décider** : questions, demandes d’accès et validations. Le badge du raccourci indique uniquement le nombre de décisions en attente, sans tenir compte des filtres. Il disparaît à zéro.
-- **À lire** : seuls `hermes.reports.report` et `hermes.reports.alert` sont informatifs. Les autres types restent dans les décisions. Le producteur des rapports fournit son propre formulaire ; afficher un résumé ne valide rien. Aucun producteur n’est requis. Voir `test/reports/` pour un exemple de contrat et `model.ts` pour la liste des types reconnus.
-- **Historique** : demandes clôturées, par pages de 30. La recherche porte sur les messages chargés (source, description, motif et résumé de veille), sans distinction de casse ni d’accents. Les compteurs de groupe reflètent le filtre. Échap dans la recherche réinitialise les filtres.
+## Review your inbox
 
-Exemple fictif : trois décisions et deux rapports donnent **Inbox 3**, **À décider 3**, **À lire 2**. À partir de 44 rem de largeur disponible, la première décision est sélectionnée à l’ouverture. Une nouvelle arrivée ne remplace pas la sélection. Après une réponse, la vue passe à la décision suivante encore présente ou à la plus proche restante, jamais à un rapport. Les flèches restent dans le groupe courant. Sur écran étroit, la liste s’ouvre d’abord ; « Retour à la liste » ou le retour du navigateur referme le détail ouvert depuis la liste.
+- **Pending → Decisions** groups questions, approvals and requests for access. On a wide screen (at least 44 rem available), the first decision opens automatically. New arrivals don’t interrupt your selection. After you reply, Inbox advances to the next remaining decision or the nearest one still open, never to a report.
+- **Pending → To read** contains alerts and reports. Previewing a summary doesn’t mark it as read. Use the report’s own form to acknowledge it. Only `satochiche.reports.report` and `satochiche.reports.alert` count as informational. Other request types stay under **Decisions**. No report provider is required. See `test/reports/` for an example and `model.ts` for the classification rules.
+- **History** shows closed requests, 30 at a time. Select **Show older requests** to load another page.
 
-## Raccourcis clavier
+Use the magnifying glass to search loaded messages by source, description, reason or report summary. Search ignores case and accents. The folder icon filters by source. Filters change the group counts, not the sidebar badge. The badge disappears when no decisions remain.
 
-L’icône clavier à côté de la loupe affiche les raccourcis en vigueur. **Personnaliser les raccourcis** ouvre directement l’éditeur de Pi (*Settings → Your preferences → Keyboard shortcuts*). Chercher `Inbox` pour retrouver les dix commandes du plugin. Les changements s’appliquent en direct, sans rechargement. Si le navigateur ou le système réserve une combinaison, la remplacer dans cet éditeur.
+On a narrow screen, Inbox starts on the list. Open a row to see its details, then use **Back to list** or the browser’s Back button to return. The arrows in the detail view stay within the current group.
+
+Pi’s own Inbox icon at the bottom of the sidebar, its built-in command and `~inbox` links remain available. The native count includes reports.
+
+## Keyboard shortcuts
+
+Select the keyboard icon next to Search to see your current bindings. **Customize shortcuts** opens Pi’s editor under *Settings → Your preferences → Keyboard shortcuts*. Search for `Inbox` to find all ten commands. Changes take effect immediately. If your browser or operating system reserves a combination, change it in the editor.
 
 | Mac | Windows / Linux | Action |
 | --- | --- | --- |
-| `⌥ ⌘ B` | `Ctrl Alt B` | Replier ou déplier la barre latérale de Coding sur ordinateur. |
-| `⌥ ⌘ I` | `Ctrl Alt I` | Ouvrir cette Inbox, même avec la barre repliée. |
-| `J` / `K` | `J` / `K` | Dans la liste, déplacer le focus sans ouvrir. Dans le détail, parcourir le groupe courant, sans boucler. |
-| `Entrée` | `Entrée` | Ouvrir la ligne ciblée. Dans un formulaire, laisser le contrôle natif agir. |
-| `Échap` | `Échap` | Revenir à la liste. Si les filtres sont affichés, les fermer et les réinitialiser d’abord. |
-| `/` | `/` | Afficher la recherche et placer le curseur dans le champ. |
-| `1`, `2`, `3` | `1`, `2`, `3` | Cibler ou cocher l’une des trois premières options, sans envoi. |
+| `⌥ ⌘ B` | `Ctrl Alt B` | Toggle the Coding sidebar on desktop. |
+| `⌥ ⌘ I` | `Ctrl Alt I` | Open Inbox even when the sidebar is collapsed. |
+| `J` / `K` | `J` / `K` | Move focus in the list without opening a row. In a message, move within its group without wrapping. |
+| `Enter` | `Enter` | Open the focused row or activate the focused form control. |
+| `Esc` | `Esc` | Clear and close visible filters first, otherwise return to the list. |
+| `/` | `/` | Open search and focus the field. |
+| `1`, `2`, `3` | `1`, `2`, `3` | Focus or select one of the first three choices without sending a reply. |
 
-Avec `hermes.ask`, un chiffre donne le focus au bouton de réponse simple (**Entrée** pour confirmer) ou coche/décoche la case d’un choix multiple (**Valider** pour envoyer). Avec une question à choix de Pi, il sélectionne le bouton radio ; utiliser le bouton d’envoi du formulaire. Aucune action chiffrée sur les permissions, les approbations, les rapports ou un formulaire inconnu. Le plugin ne soumet jamais une demande à la place du formulaire.
+For `satochiche.ask` cards, a number focuses a single-choice button (press **Enter** to send) or toggles a checkbox (select **Confirm** to submit). For Pi questions, it selects a radio button. Use the form to submit. Number shortcuts do nothing on access requests, approvals, reports or unknown forms.
 
-Les touches de saisie restent disponibles dans les champs, notamment les commentaires et la recherche. Si le champ de message intercepte un raccourci, même à vide, placer le focus dans la barre latérale avant de le réessayer. Les raccourcis sont inactifs dans un brouillon non vide. Sur un clavier AZERTY, les chiffres avec Maj et la combinaison Maj + touche physique `Period` pour `/` sont également déclarés. La vue étroite conserve le tiroir natif de Coding.
+Typing in a field, including a note or search, won’t trigger Inbox shortcuts. A nonempty draft blocks both sidebar shortcuts. If the empty composer intercepts them, focus the sidebar first. On French AZERTY keyboards, shifted digits and **Shift** + the physical `Period` key for `/` also work. Narrow screens retain Coding’s native drawer.
 
-## Données, droits et limites
+## Data, permissions and limits
 
-La Thing fixe globale `hermes.inbox.inbox` est uniquement une cible de navigation : aucun message, historique, droit ou statut de lecture n’y est stocké. Le plugin n’ajoute ni route HTTP ni outil d’agent. Il lit `RequestInbox` pour la personne connectée et laisse `useRequest` et `RequestSheet` vérifier les accès et rendre les formulaires fournis par Pi et les plugins sources. Les textes natifs gardent leur langue. Le lien vers une session exige une conversation renvoyée par Pi sur une lecture fraîche ; il cible l’entrée exacte si elle est publiée, sinon la session accessible. Aucun lien n’est déduit du nom ou du projet.
+The fixed global `satochiche.inbox.inbox` thing is only a navigation target. It stores no messages, history, permissions or read status. Inbox adds no HTTP routes or agent tools. It reads `RequestInbox` for the signed-in person. Pi’s `useRequest` and `RequestSheet` handle access checks and display the original forms. **Open session** requires a conversation returned by a fresh authorized read. It links to the exact published entry when available, otherwise to the accessible session. No link is inferred from a name or project.
 
-Le compteur standard mélange actions et lectures. Pour les distinguer, à chaque révision, le raccourci parcourt les pages de 50 demandes en attente et ne conserve pas les contenus. La vue ouverte fait sa propre lecture. Le coût augmente avec la taille de l’Inbox ; il n’y a ni interrogation périodique ni cache persistant. En cas de perte de connexion, la liste est retirée et rechargée à la reconnexion. La sélection, le défilement et les filtres sont locaux à la vue, pas synchronisés entre appareils.
+On each revision, the sidebar reads pending requests in pages of 50 to count decisions without retaining message content. The open view reads its own list. Larger inboxes take more work, but there’s no polling or persistent cache. Inbox hides the list while offline and reloads it when the connection returns. Selection, scroll position and filters are local to the view, not synced between devices.
 
-Le raccourci utilise `CodingRailSections`. Coding ajoutant aussi une ligne pour toute Thing munie d’une vue, `CodingRailRows` identifie uniquement le doublon de cette Thing fixe. Une règle CSS le masque en présence du raccourci. Revérifier les attributs `data-coding-rail` et `data-coding-item` après une mise à jour de Pi. Le plugin ne remplace aucun composant hôte.
+The shortcut uses `CodingRailSections`. Coding also creates a row for each thing with a view. `CodingRailRows` identifies only the fixed Inbox duplicate, which CSS hides when the shortcut is present. No host component is replaced. After a Pi update, check `data-coding-rail` and `data-coding-item` again.
 
-Les raccourcis utilisent les commandes, les portées de focus et les préférences natives de Pi. La bascule appelle la commande de Coding disponible (`pi.coding.show-sidebar` ou `pi.coding.hide-sidebar`), sans stocker un deuxième état. Après une évolution du SDK ou de `hermes.ask`, revérifier ces identifiants, les marqueurs du champ vide et les sélecteurs des contrôles dans `shortcuts.tsx`. En cas de divergence entre les choix attendus et les contrôles présents, les chiffres n’agissent pas.
+Shortcuts use Pi’s commands, focus scopes and preferences. Toggling the sidebar calls `pi.coding.show-sidebar` or `pi.coding.hide-sidebar` without maintaining separate state. After SDK or `satochiche.ask` updates, check those command IDs, the empty composer markers and the control selectors in `shortcuts.tsx`. If the expected choices and rendered controls don’t match, number shortcuts do nothing.
 
-## Vérification locale sans activation
+## Local verification
 
-Node.js ≥ 26.15.1 et SDK Pi Roam 1.10.0. Dans ce dossier, avec les dépendances de développement du catalogue disponibles :
+Use Node.js ≥ 26.15.1 and Pi Roam SDK 1.10.0. With the catalog’s development dependencies available, run these commands from this directory:
 
 ```sh
 npm run check
 npm test
-CHROMIUM_BIN=/chemin/vers/chrome npm run test:browser
+CHROMIUM_BIN=/path/to/chrome npm run test:browser
 ```
 
-`check` vérifie TypeScript, Biome et le plugin. Les tests utilisent des serveurs temporaires, un modèle simulé, des demandes fictives et une copie locale de `plugins/hermes-ask` et un producteur de rapports fictif. Sans Chromium, les quatre scénarios navigateur sont ignorés. Les tests de raccourcis incluent une plateforme Mac émulée et une réaffectation dans les préférences du compte de test éphémère. Avec Chromium, les captures sont enregistrées dans `PI_ROAM_SHOTS` ou, par défaut, `/tmp/pi-roam-shots/`. Ces commandes n’installent et ne rechargent rien sur le Pi actif.
+`check` runs TypeScript, Biome and the plugin validator. Tests use disposable servers, a scripted model, synthetic requests, a local copy of `plugins/satochiche-ask` and a test report provider. The four browser scenarios run only when requested. They include English and French interfaces, a Mac keyboard simulation and remapping on a temporary account. English screenshots go to `PI_ROAM_SHOTS` or `/tmp/pi-roam-shots/` by default. These commands don’t install or reload anything on your running Pi.

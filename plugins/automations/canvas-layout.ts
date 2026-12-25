@@ -20,7 +20,7 @@ type Placement = Point & { branch?: number };
 // Only fixed statements and absolute indices reach D2, never prompts, labels or offsets.
 // ELK keeps the order of parallel branches even between two fully connected groups.
 function definition(flow: Flow, vertical: boolean) {
-	if (flow.steps.length > 20) throw Error("Vingt étapes au maximum.");
+	if (flow.steps.length > 20) throw Error("At most 20 steps are allowed.");
 	const lines = [
 		`direction: ${vertical ? "down" : "right"}`,
 		"style.fill: transparent",
@@ -41,13 +41,12 @@ function definition(flow: Flow, vertical: boolean) {
 	let previous = [-1];
 	for (let i = 0; i < flow.steps.length; ) {
 		const group = groupIndices(flow, i);
-		if (group.length > 3) throw Error("Trois étapes en parallèle au maximum.");
+		if (group.length > 3) throw Error("At most three steps can run in parallel.");
 		for (const index of group) {
 			const offset = vertical ? undefined : flow.steps[index].offset;
 			const x = offset?.x ?? 0;
 			const y = offset?.y ?? 0;
-			if (![x, y].every((v) => Number.isInteger(v) && Math.abs(v) <= 2000))
-				throw Error("Position de carte invalide.");
+			if (![x, y].every((v) => Number.isInteger(v) && Math.abs(v) <= 2000)) throw Error("Invalid card position.");
 			placements.push({ x, y, branch: group.length > 1 ? index - i - (group.length - 1) / 2 : undefined });
 			lines.push(`n${index + 1}: "" {class: card}`);
 			for (const parent of previous) lines.push(`n${parent + 1} -- n${index + 1}`);
@@ -143,7 +142,7 @@ export async function layout(flow: Flow, vertical: boolean, dark: boolean, signa
 	// The outer SVG starts at (0,0); the nested D2 viewBox is in the same world as
 	// the shapes. Moving a card past the origin changes the image, not its neighbours.
 	const view = /<svg [^>]*>\s*<svg [^>]*viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/.exec(svg);
-	if (!view) throw Error("Dimensions du canevas D2 absentes.");
+	if (!view) throw Error("Missing D2 canvas dimensions.");
 	const [, x, y, width, height] = view.map(Number);
 	return { url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, x, y, width, height, nodes, links };
 }

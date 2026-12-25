@@ -1,16 +1,18 @@
 import { mayMake, type SessionId, sessionOf, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { useAction, useLinks, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { useAction, useLinks, useMessages, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { Composer, type ComposerHandle } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Draft } from "./annotation.ts";
+import { messages } from "./messages.ts";
 import { privateInput } from "./private-input.ts";
 
 // The person, not a server identity, makes the private sibling. Never fall back to the
 // current conversation if the parent is not accessible. Do not copy transcript history.
 export function useDestination(session: SessionId) {
+	const { t } = useMessages(messages);
 	const current = useWorkspace(session, ["info"] as const);
 	const parent = current.kind === "ready" ? current.held.data.info.parent : undefined;
 	const hold = useWorkspace(parent ?? undefined, ["makes"] as const);
@@ -33,7 +35,7 @@ export function useDestination(session: SessionId) {
 		created,
 		async create(name: string) {
 			if (request.current) return request.current.result;
-			if (!make || !input) throw Error("Impossible de créer un fil ici.");
+			if (!make || !input) throw Error(t("cannotCreate"));
 			const controller = new AbortController();
 			const result = action
 				.run((ctx) =>
@@ -48,7 +50,7 @@ export function useDestination(session: SessionId) {
 						return sessionOf(answer.value.workspace);
 					}
 					request.current = undefined;
-					throw Error(answer.kind === "failed" ? answer.error : "Création en cours.");
+					throw Error(answer.kind === "failed" ? answer.error : t("creationPending"));
 				});
 			request.current = { result, controller };
 			return result;
@@ -60,9 +62,6 @@ export function useDestination(session: SessionId) {
 // draft before navigating, so no pending data can end up in another open chat. Pi's
 // own upload chips carry progress, permission errors, retry and cancellation.
 const slots = ["attach"] as const;
-async function neverSend(): Promise<never> {
-	throw Error("Ce brouillon doit être relu dans son fil.");
-}
 export function NewDraft({
 	session,
 	draft,
@@ -74,6 +73,10 @@ export function NewDraft({
 	signal: AbortSignal;
 	done: () => void;
 }) {
+	const { t } = useMessages(messages);
+	const neverSend = useCallback(async (): Promise<never> => {
+		throw Error(t("reviewFirst"));
+	}, [t]);
 	const links = useLinks();
 	const where = useMemo(() => ({ workspace: session, session, conversation: ROOT_MAIN }), [session]);
 	const [handle, bind] = useState<ComposerHandle | null>(null);

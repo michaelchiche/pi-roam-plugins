@@ -21,7 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { PrefixSearch } from "../own.ts";
 
-it("retrouve les demandes dans une session sans le terme dans son titre", { skip: BROWSER_SKIP }, async (t) => {
+it("finds prompts even when the session title does not contain the search term", { skip: BROWSER_SKIP }, async (t) => {
 	const fixture = await mkdtemp(join(tmpdir(), "finder-test-"));
 	t.after(() => rm(fixture, { recursive: true, force: true }));
 	await cp(join(import.meta.dirname, ".."), fixture, {
@@ -43,7 +43,7 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 		const workspace = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 		const provider = await testModelProvider(
 			server,
-			{ workspace, by, script: ["Oui, voici Flint en action."] },
+			{ workspace, by, script: ["Here is Flint in action."] },
 			context,
 		);
 		const project = await server.host.root(
@@ -54,7 +54,7 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 						Project,
 						{
 							workspace,
-							name: "Visualisations",
+							name: "Visualizations",
 							by: { kind: "person", person: by.person },
 							input: { folder: fixture },
 						},
@@ -69,7 +69,7 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 				SessionWorkspace,
 				{
 					workspace,
-					name: "Flint en dehors du projet",
+					name: "Flint outside the project",
 					by: { kind: "person", person: by.person },
 					input: { shared: false },
 				},
@@ -82,7 +82,7 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 				SessionWorkspace,
 				{
 					workspace: project,
-					name: "Flint, essai isolé",
+					name: "Flint sandbox",
 					by: { kind: "person", person: by.person },
 					input: { shared: false, location: null },
 				},
@@ -97,7 +97,7 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 						SessionWorkspace,
 						{
 							workspace: project,
-							name: "Comparaison des bibliothèques de graphiques",
+							name: "Comparing chart libraries",
 							by: { kind: "person", person: by.person },
 							input: {
 								shared: false,
@@ -110,8 +110,12 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 				).workspace,
 			context,
 		);
+		await b.call("Emulation.setUserAgentOverride", {
+			userAgent: await b.evaluate<string>("navigator.userAgent"),
+			acceptLanguage: "en-US,en",
+		});
 		await page.open(`/w/${workspace}/${project}/${session}?app=pi.coding.app`);
-		await b.type("[data-message]", "Pour les graphiques, utilise plutôt Microsoft Flint, est-ce possible ?");
+		await b.type("[data-message]", "Can we use Microsoft Flint for the charts?");
 		await b.click("[data-composer-send]");
 		await b.wait(`document.querySelector('[data-transcript-answer-foot]')`);
 		for (const phone of [false, true]) {
@@ -126,7 +130,7 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 			await b.wait(`document.querySelector('${native}')`);
 			assert.match(await b.text(native), /Microsoft Flint/);
 			if (!phone) {
-				const visitor = await person(server, { name: "Visiteur", in: [workspace], role: "viewer" }, context);
+				const visitor = await person(server, { name: "Visitor", in: [workspace], role: "viewer" }, context);
 				for (const as of [by, visitor]) {
 					const client = await server.client(as, context);
 					const lookup = (query: string) =>
@@ -152,7 +156,7 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 				await b.click("[data-coding-rail-actions] [data-command-menu-button]");
 				await b.type("input[role=combobox]", "Flint");
 			}
-			await b.click('[data-command-row^="Filtrer les sessions par"]');
+			await b.click('[data-command-row^="Filter sessions by"]');
 			await b.wait(`document.querySelector('[data-session-hit=user] mark')`);
 			await b.wait(`document.querySelector('[data-session-title]')`);
 			await b.wait(`document.querySelector('[data-project] option[value="${project}"]')`);
@@ -166,8 +170,9 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 			);
 			await choose("select[data-project]", project);
 			await b.wait(
-				`document.querySelector('[data-session-hit=user]') && document.querySelector('[data-session-title]')?.textContent.includes('isolé')`,
+				`document.querySelector('[data-session-hit=user]') && document.querySelector('[data-session-title]')?.textContent.includes('sandbox')`,
 			);
+			assert.equal(await b.text("button[data-folders]"), "Working directory…");
 			await b.click("button[data-folders]");
 			await b.wait(`document.querySelector('select[data-folders] option:nth-child(3)')`);
 			const folder = await b.evaluate<string>(
@@ -194,7 +199,7 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 					el.dispatchEvent(new Event('input',{bubbles:true}));
 				})()`);
 				await search("...");
-				await b.wait(`document.body.textContent.includes('Saisis au moins un mot.')`);
+				await b.wait(`document.body.textContent.includes('Enter at least one word.')`);
 				await search("Flint");
 				await b.wait(`document.querySelector('[data-session-hit=user]')`);
 				assert.equal(await b.evaluate(`document.querySelector('select[data-project]').value`), project);
@@ -223,13 +228,25 @@ it("retrouve les demandes dans une session sans le terme dans son titre", { skip
 						windowsVirtualKeyCode: 70,
 					});
 				await b.wait(`document.querySelector('[data-filter=title]')`);
-				await b.type("input[role=combobox]", "bibliotheque");
+				await b.type("input[role=combobox]", "libraries");
 				await b.wait(`document.querySelector('[data-session-title]')`);
 				await b.escape();
 				await b.wait(`!document.querySelector('[data-filter=title]')`);
 			}
 			assert.deepEqual(b.errors, []);
 		}
+		await b.call("Emulation.setUserAgentOverride", {
+			userAgent: await b.evaluate<string>("navigator.userAgent"),
+			acceptLanguage: "fr-FR,fr",
+		});
+		await b.size(DESKTOP);
+		await b.reload();
+		await b.click("[data-coding-rail-actions] [data-command-menu-button]");
+		await b.type("input[role=combobox]", "Flint");
+		await b.click('[data-command-row^="Filtrer les sessions par"]');
+		await b.wait(`document.querySelector('[data-session-hit=user]')`);
+		assert.equal(await b.text("button[data-folders]"), "Dossier de travail…");
+		assert.equal(await b.text("[data-filter=assistant]"), "Réponses");
 	} finally {
 		await page.close(context);
 	}

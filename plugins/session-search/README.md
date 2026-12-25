@@ -1,4 +1,16 @@
-# Sessions dans Search
+# Session search
+
+Open **Search** with Ctrl+K or ⌘K and type a few words. Alongside Pi Roam’s usual results, you’ll see up to four excerpts from different sessions. Select an excerpt to open the matching message.
+
+Use **Filter sessions by project or folder** or Ctrl+Shift+F (⌘⇧F on Mac) for the full list. Select a project or **No project**, then **Working directory…** to filter by the exact directory and machine. Combine those filters with **Prompts**, **Replies** or **Titles**. Changing the project clears the directory; retrying a search preserves both.
+
+Each term of two or more characters can match a word prefix. For instance, `micro flin` finds “Microsoft Flint” without wildcards. All words must be in the same message. Exact matches rank ahead of prefixes, then prompts ahead of replies. Results are grouped by session, with the current one last. Clear the query to see recent sessions.
+
+The plugin checks access before ranking and again before returning excerpts. It reads Pi Roam’s search index without modifying it, considers up to 100 accessible messages before filtering and stores no search history. Folder lookups read main conversation metadata, not files. Archived or unindexed sessions do not appear in message results. If the index format changes, native exact search still works.
+
+See the [catalog](../../README.md) for setup and browser tests.
+
+## Français · Sessions dans Search
 
 Ouvrir **Search** (Ctrl+K ou ⌘K). Saisir un ou plusieurs mots : les titres, commandes et destinations de Pi Roam restent disponibles. Jusqu’à quatre extraits provenant de sessions distinctes apparaissent aussi. Un clic ouvre le message exact.
 

@@ -79,7 +79,7 @@ function RailButton({ active, open, name }: { active: boolean; open: () => void;
 		<Button
 			hierarchy="tertiary"
 			iconStart={<InboxIcon />}
-			data-hermes-inbox-open=""
+			data-satochiche-inbox-open=""
 			title={key ? `${name} (${key})` : name}
 			aria-pressed={active}
 			aria-label={count === undefined ? name : t("count", count)}
@@ -88,7 +88,7 @@ function RailButton({ active, open, name }: { active: boolean; open: () => void;
 			<span className={s.rail}>
 				{name}
 				{count !== undefined && count > 0 && (
-					<span className={s.badge} data-hermes-inbox-count={count}>
+					<span className={s.badge} data-satochiche-inbox-count={count}>
 						{count}
 					</span>
 				)}

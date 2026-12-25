@@ -23,6 +23,7 @@ import { Toggle } from "./dashboard-ui.tsx";
 import { Models, Picker, preview, stepTitle, thinkingLevels } from "./editor-fields.tsx";
 import { groupIndices, parameters } from "./engine.ts";
 import s from "./inspector.module.css";
+import { useText } from "./language.ts";
 import type { Draft, Params, Step } from "./model.ts";
 
 type Props = {
@@ -39,12 +40,13 @@ const promptLimit = 16000;
 const token = (name: string) => `{{${name}}}`;
 
 function Prompt({ flow, index, change, previous }: Pick<Props, "flow" | "index" | "change"> & { previous: number[] }) {
+	const t = useText();
 	const area = useRef<HTMLTextAreaElement>(null);
 	const [tooLong, setTooLong] = useState(false);
 	const names = parameters(flow).slice(0, 32);
-	if (!names.length) names.push("sujet");
+	if (!names.length) names.push(t("topic", "sujet"));
 	if (previous.length) names.unshift("previous");
-	const label = `Prompt de l’étape ${index + 1}`;
+	const label = t(`Prompt for step ${index + 1}`, `Prompt de l’étape ${index + 1}`);
 	useLayoutEffect(() => {
 		const field = area.current;
 		if (field) field.setSelectionRange(field.value.length, field.value.length);
@@ -77,18 +79,22 @@ function Prompt({ flow, index, change, previous }: Pick<Props, "flow" | "index" 
 				maxLength={promptLimit}
 				value={flow.steps[index].prompt}
 				onValueChange={update}
-				placeholder="Que doit faire cet agent ?"
+				placeholder={t("What should this agent do?", "Que doit faire cet agent ?")}
 			/>
 			<div className={s.links}>
-				Insérer
+				{t("Insert", "Insérer")}
 				{names.map((name) => (
 					<Button
 						key={name}
 						hierarchy="secondary"
 						density="compact"
 						iconStart={<AddIcon />}
-						aria-label={`Insérer ${token(name)}`}
-						title={name === "previous" ? "Réponses du groupe précédent" : `Paramètre de lancement : ${name}`}
+						aria-label={t(`Insert ${token(name)}`, `Insérer ${token(name)}`)}
+						title={
+							name === "previous"
+								? t("Replies from the previous group", "Réponses du groupe précédent")
+								: t(`Launch parameter: ${name}`, `Paramètre de lancement : ${name}`)
+						}
 						onClick={() => insert(name)}
 					>
 						<span>{token(name)}</span>
@@ -96,47 +102,67 @@ function Prompt({ flow, index, change, previous }: Pick<Props, "flow" | "index" 
 				))}
 			</div>
 			{tooLong && (
-				<ErrorLine text="Raccourcissez le prompt avant d’insérer la variable (16 000 caractères maximum)." />
+				<ErrorLine
+					text={t(
+						"Shorten the prompt before inserting this variable (16,000 characters maximum).",
+						"Raccourcissez le prompt avant d’insérer la variable (16 000 caractères maximum).",
+					)}
+				/>
 			)}
 		</Field.Root>
 	);
 }
 
 function Preview({ flow, index, values, previous }: Pick<Props, "flow" | "index" | "values"> & { previous: number[] }) {
+	const t = useText();
 	const item = flow.steps[index];
 	const names = parameters({ ...flow, steps: [item] });
 	const missing = names.filter((name) => !Object.hasOwn(values, name) || !values[name].trim());
 	const usesPrevious = /\{\{\s*previous\s*\}\}/u.test(item.prompt);
 	const model = item.model?.trim() || flow.model.trim();
-	const thinking = thinkingLevels.find((level) => level.value === item.thinking);
+	const thinking = thinkingLevels(t).find((level) => level.value === item.thinking);
 	const group = groupIndices(flow, index);
 	return (
 		<>
 			<div className={s.between}>
-				<strong>Prompt simulé</strong>
-				<span className={s.muted}>Sans appel à l’IA</span>
+				<strong>{t("Simulated prompt", "Prompt simulé")}</strong>
+				<span className={s.muted}>{t("No AI calls", "Sans appel à l’IA")}</span>
 			</div>
-			<pre className={s.preview}>{preview(flow, index, values)}</pre>
+			<pre className={s.preview}>{preview(flow, index, values, t)}</pre>
 			{usesPrevious && (
 				<p className={s.muted}>
 					{previous.length
-						? "Les réponses précédentes sont symboliques. Pi les fournira à l’exécution."
-						: "Aucune étape précédente : {{previous}} est vide."}
+						? t(
+								"Previous replies are placeholders. Pi will supply the actual replies at run time.",
+								"Les réponses précédentes sont symboliques. Pi les fournira à l’exécution.",
+							)
+						: t("No previous step: {{previous}} is empty.", "Aucune étape précédente : {{previous}} est vide.")}
 				</p>
 			)}
-			{missing.length > 0 && <p className={s.muted}>À préciser au lancement : {missing.map(token).join(", ")}.</p>}
+			{missing.length > 0 && (
+				<p className={s.muted}>
+					{t("Required at launch:", "À préciser au lancement :")} {missing.map(token).join(", ")}.
+				</p>
+			)}
 			<dl className={s.summary}>
-				<dt>Modèle</dt>
-				<dd>{model || (item.thinking ? "À choisir pour régler la réflexion" : "Par défaut du projet")}</dd>
-				<dt>Réflexion</dt>
-				<dd>{thinking?.label ?? (model ? "Moyenne" : "Par défaut du projet")}</dd>
-				<dt>Accord</dt>
+				<dt>{t("Model", "Modèle")}</dt>
+				<dd>
+					{model ||
+						(item.thinking
+							? t("Choose a model to adjust thinking", "À choisir pour régler la réflexion")
+							: t("Project default", "Par défaut du projet"))}
+				</dd>
+				<dt>{t("Thinking", "Réflexion")}</dt>
+				<dd>
+					{thinking?.label ?? (model ? t("Medium", "Moyenne") : t("Project default", "Par défaut du projet"))}
+				</dd>
+				<dt>{t("Approval", "Accord")}</dt>
 				<dd>
 					{flow.steps[group[0]].approval
 						? group.length > 1
-							? "Avant le groupe"
-							: "Avant cette étape"
-						: "Non demandé"}
+							? t("Before the group", "Avant le groupe")
+							: t("Before this step", "Avant cette étape")
+						: t("Not requested", "Non demandé")}
 				</dd>
 			</dl>
 		</>
@@ -144,6 +170,7 @@ function Preview({ flow, index, values, previous }: Pick<Props, "flow" | "index"
 }
 
 export function Inspector({ flow, index, values, change, jump, close, action }: Props) {
+	const t = useText();
 	const nameId = useId();
 	const item = flow.steps[index];
 	const group = groupIndices(flow, index);
@@ -151,12 +178,18 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 	const grouped = group.length > 1;
 	const previous = groupIndices(flow, leader - 1);
 	const next = groupIndices(flow, leader + group.length);
-	const target = previous.length > 1 ? `les étapes ${previous[0] + 1} à ${leader}` : `l’étape ${leader}`;
+	const target =
+		previous.length > 1
+			? t(`steps ${previous[0] + 1} to ${leader}`, `les étapes ${previous[0] + 1} à ${leader}`)
+			: t(`step ${leader}`, `l’étape ${leader}`);
 	const blocked =
 		previous.length >= 3
-			? "Le groupe précédent compte déjà trois étapes."
+			? t("The previous group already has three steps.", "Le groupe précédent compte déjà trois étapes.")
 			: item.approval && !flow.steps[previous[0]]?.approval
-				? "Pour rejoindre le groupe précédent, activez aussi sa demande d’accord."
+				? t(
+						"To join the previous group, enable approval for that group too.",
+						"Pour rejoindre le groupe précédent, activez aussi sa demande d’accord.",
+					)
 				: "";
 	const model = item.model?.trim() || flow.model.trim();
 	const full = flow.steps.length >= 20;
@@ -169,22 +202,32 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 				<Input
 					id={nameId}
 					className={s.name}
-					aria-label="Nom de l’étape"
-					placeholder={stepTitle(item)}
+					aria-label={t("Step name", "Nom de l’étape")}
+					placeholder={stepTitle(item, t)}
 					value={item.title ?? ""}
 					maxLength={80}
 					onValueChange={(title) => change(index, { title }, "title")}
 				/>
-				<label className={s.edit} htmlFor={nameId} aria-label="Nom de l’étape" title="Modifier le nom de l’étape">
+				<label
+					className={s.edit}
+					htmlFor={nameId}
+					aria-label={t("Step name", "Nom de l’étape")}
+					title={t("Edit step name", "Modifier le nom de l’étape")}
+				>
 					<EditIcon aria-hidden="true" />
 				</label>
-				<IconButton density="default" aria-label="Fermer l’inspecteur" title="Fermer l’inspecteur" onClick={close}>
+				<IconButton
+					density="default"
+					aria-label={t("Close inspector", "Fermer l’inspecteur")}
+					title={t("Close inspector", "Fermer l’inspecteur")}
+					onClick={close}
+				>
 					<CloseIcon />
 				</IconButton>
 			</div>
-			<Tabs.List className={s.tabs} aria-label={`Étape ${index + 1}`} activateOnFocus>
+			<Tabs.List className={s.tabs} aria-label={t(`Step ${index + 1}`, `Étape ${index + 1}`)} activateOnFocus>
 				<Tabs.Tab value="prompt">Prompt</Tabs.Tab>
-				<Tabs.Tab value="preview">Aperçu</Tabs.Tab>
+				<Tabs.Tab value="preview">{t("Preview", "Aperçu")}</Tabs.Tab>
 				<Tabs.Indicator className={s.indicator} />
 			</Tabs.List>
 			<Tabs.Panel value="prompt" keepMounted className={s.body}>
@@ -197,18 +240,30 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 					change={(model) => change(index, { model })}
 				/>
 				<Picker
-					label={`Réflexion de l’étape ${index + 1}`}
+					label={t(`Thinking for step ${index + 1}`, `Réflexion de l’étape ${index + 1}`)}
 					items={[
-						{ value: "default", label: model ? "Par défaut (moyenne)" : "Par défaut du projet" },
-						...thinkingLevels,
+						{
+							value: "default",
+							label: model
+								? t("Default (medium)", "Par défaut (moyenne)")
+								: t("Project default", "Par défaut du projet"),
+						},
+						...thinkingLevels(t),
 					]}
 					value={item.thinking || "default"}
 					change={(value) => change(index, { thinking: value === "default" ? "" : value })}
-					hint={model ? undefined : "Choisissez un modèle pour régler la réflexion."}
+					hint={
+						model
+							? undefined
+							: t("Choose a model to adjust thinking.", "Choisissez un modèle pour régler la réflexion.")
+					}
 				/>
 				<p className={s.inheritance}>
-					<MenuBookIcon aria-hidden="true" /> Skills et outils MCP : selon les droits de la session Pi, sans
-					sélection par étape.
+					<MenuBookIcon aria-hidden="true" />{" "}
+					{t(
+						"Skills and MCP tools follow the Pi session permissions. They can’t be selected per step.",
+						"Skills et outils MCP : selon les droits de la session Pi, sans sélection par étape.",
+					)}
 				</p>
 				<div className={s.settings}>
 					<SelectionControlAndLabel
@@ -216,23 +271,28 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 							<Toggle
 								label={
 									grouped
-										? `Approbation avant le groupe de l’étape ${leader + 1}`
-										: `Approbation avant l’étape ${index + 1}`
+										? t(
+												`Approval before the group at step ${leader + 1}`,
+												`Approbation avant le groupe de l’étape ${leader + 1}`,
+											)
+										: t(`Approval before step ${index + 1}`, `Approbation avant l’étape ${index + 1}`)
 								}
 								checked={flow.steps[leader].approval}
 								change={(approval) => change(leader, { approval })}
 							/>
 						}
 					>
-						Attendre mon accord avant {grouped ? "ce groupe" : "cette étape"}
+						{t("Wait for my approval before", "Attendre mon accord avant")}{" "}
+						{grouped ? t("this group", "ce groupe") : t("this step", "cette étape")}
 					</SelectionControlAndLabel>
 					{grouped ? (
 						<div className={s.between}>
 							<span className={s.muted}>
-								En parallèle : étapes {leader + 1} à {leader + group.length}
+								{t("In parallel: steps", "En parallèle : étapes")} {leader + 1} {t("to", "à")}{" "}
+								{leader + group.length}
 							</span>
 							<Button hierarchy="secondary" density="compact" onClick={() => action("split")}>
-								Séparer cette étape
+								{t("Separate this step", "Séparer cette étape")}
 							</Button>
 						</div>
 					) : (
@@ -241,14 +301,17 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 								<SelectionControlAndLabel
 									control={
 										<Toggle
-											label={`Étape ${index + 1} en parallèle avec ${target}`}
+											label={t(
+												`Step ${index + 1} in parallel with ${target}`,
+												`Étape ${index + 1} en parallèle avec ${target}`,
+											)}
 											checked={false}
 											disabled={!!blocked}
 											change={() => action("parallel")}
 										/>
 									}
 								>
-									En parallèle avec {target}
+									{t("In parallel with", "En parallèle avec")} {target}
 								</SelectionControlAndLabel>
 								{blocked && <p className={s.muted}>{blocked}</p>}
 							</>
@@ -257,17 +320,17 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 				</div>
 				{next.length > 0 && (
 					<div className={s.links}>
-						Suite
+						{t("Next", "Suite")}
 						{next.map((i) => (
 							<Button
 								key={flow.steps[i].key}
 								hierarchy="secondary"
 								density="compact"
 								iconStart={<ChevronRightIcon />}
-								title={stepTitle(flow.steps[i])}
+								title={stepTitle(flow.steps[i], t)}
 								onClick={() => jump(i)}
 							>
-								<span>{stepTitle(flow.steps[i])}</span>
+								<span>{stepTitle(flow.steps[i], t)}</span>
 							</Button>
 						))}
 					</div>
@@ -279,8 +342,8 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 			<div className={s.footer}>
 				<IconButton
 					density="default"
-					aria-label="Ajouter une étape après"
-					title="Ajouter une étape après"
+					aria-label={t("Add a step after this one", "Ajouter une étape après")}
+					title={t("Add a step after this one", "Ajouter une étape après")}
 					disabled={full}
 					onClick={() => action("add")}
 				>
@@ -288,8 +351,8 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 				</IconButton>
 				<IconButton
 					density="default"
-					aria-label="Dupliquer l’étape"
-					title="Dupliquer l’étape"
+					aria-label={t("Duplicate step", "Dupliquer l’étape")}
+					title={t("Duplicate step", "Dupliquer l’étape")}
 					disabled={full}
 					onClick={() => action("duplicate")}
 				>
@@ -297,8 +360,8 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 				</IconButton>
 				<IconButton
 					density="default"
-					aria-label="Supprimer l’étape"
-					title="Supprimer l’étape"
+					aria-label={t("Delete step", "Supprimer l’étape")}
+					title={t("Delete step", "Supprimer l’étape")}
 					semantic="negative"
 					disabled={flow.steps.length === 1}
 					onClick={() => action("remove")}
@@ -306,7 +369,7 @@ export function Inspector({ flow, index, values, change, jump, close, action }: 
 					<DeleteIcon />
 				</IconButton>
 				<Button className={s.close} onClick={close}>
-					Fermer
+					{t("Close", "Fermer")}
 				</Button>
 			</div>
 		</Tabs.Root>

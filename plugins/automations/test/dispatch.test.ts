@@ -84,7 +84,7 @@ it("does not send a sequential prompt when cancellation commits just before the 
 	assert.equal(h.sent.length, 0);
 	const stored = await h.read();
 	assert.equal(stored.status, "cancelled");
-	assert.doesNotMatch(stored.log.join(" "), /Envoi/);
+	assert.doesNotMatch(stored.log.join(" "), /Send attempt/);
 });
 
 it("reserves once per attempt across competing schedulers, polls and an explicit retry", async () => {

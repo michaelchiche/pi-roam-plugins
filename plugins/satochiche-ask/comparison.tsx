@@ -1,17 +1,20 @@
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useRef, useState } from "react";
 import styles from "./comparison.module.css";
 import { type ImageChoice, ImageDialog } from "./image-dialog.tsx";
+import { messages } from "./messages.ts";
 
 const center = { x: 50, y: 50 };
 const percent = (value: number) => Math.min(100, Math.max(0, value));
 
 function Picture({ image, zoom, origin }: { image: ImageChoice; zoom: number; origin: typeof center }) {
+	const { t } = useMessages(messages);
 	const [broken, setBroken] = useState(false);
 	const [ratio, setRatio] = useState(1);
 	// Use the fitted bitmap, not its letterbox, to constrain travel at high magnification.
 	const offset = (value: number, viewport: string) => `calc(max(0px, ${zoom}% - ${viewport}) * ${0.5 - value / 100})`;
 	return broken ? (
-		<span className={styles.error}>Aperçu indisponible : {image.alt}</span>
+		<span className={styles.error}>{t("unavailable", image.alt)}</span>
 	) : (
 		<img
 			alt={image.alt}
@@ -29,6 +32,7 @@ function Picture({ image, zoom, origin }: { image: ImageChoice; zoom: number; or
 
 // Outside the answer form: Enter, Escape and pointer gestures never submit a choice.
 export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss: () => void }) {
+	const { t } = useMessages(messages);
 	const [pair, setPair] = useState([0, 1]);
 	const [overlay, setOverlay] = useState(false);
 	const [split, setSplit] = useState(50);
@@ -52,7 +56,7 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 	const move = (dx: number, dy: number) => setOrigin(({ x, y }) => ({ x: percent(x + dx), y: percent(y + dy) }));
 	return (
 		<ImageDialog
-			label="Comparer les images"
+			label={t("compare")}
 			dismiss={dismiss}
 			onKeyDown={(event) => {
 				if (zoom === 100 || event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)
@@ -78,10 +82,10 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 			toolbar={
 				<div className={styles.modes}>
 					<button type="button" aria-pressed={!overlay} onClick={() => setOverlay(false)}>
-						Côte à côte
+						{t("sideBySide")}
 					</button>
 					<button type="button" aria-pressed={overlay} onClick={() => setOverlay(true)}>
-						Avant / après
+						{t("overlay")}
 					</button>
 				</div>
 			}
@@ -179,7 +183,7 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 					A
 					<input
 						type="range"
-						aria-label="Séparation avant / après"
+						aria-label={t("divider")}
 						min={0}
 						max={100}
 						value={split}
@@ -197,25 +201,21 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 						max={600}
 						step={25}
 						value={zoom}
-						aria-label="Zoom synchronisé"
-						aria-valuetext={`${zoom} %`}
+						aria-label={t("syncZoom")}
+						aria-valuetext={t("percent", zoom)}
 						onChange={(event) => {
 							const value = event.currentTarget.valueAsNumber;
 							setZoom(value);
 							if (value === 100) setOrigin(center);
 						}}
 					/>
-					<span>{zoom} %</span>
+					<span>{t("percent", zoom)}</span>
 				</label>
 				<button type="button" onClick={reset}>
-					Réinitialiser
+					{t("reset")}
 				</button>
 			</div>
-			<p className={styles.hint}>
-				{zoom > 100
-					? "Faites glisser une image pour déplacer les deux, ou utilisez les flèches depuis un bouton."
-					: "Le zoom s’applique aux deux images."}
-			</p>
+			<p className={styles.hint}>{zoom > 100 ? t("dragHint") : t("zoomHint")}</p>
 		</ImageDialog>
 	);
 }

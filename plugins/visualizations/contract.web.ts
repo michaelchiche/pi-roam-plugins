@@ -12,9 +12,13 @@ export type AnnotationProps = {
 	beforeOpen?: () => void;
 };
 // Optional: the same action can also be placed inside a renderer's zoom dialog.
-export const VisualAnnotation = webPlugin("hermes.visualizations").component<AnnotationProps>("annotate");
+export const VisualAnnotation = webPlugin("satochiche.visualizations").component<AnnotationProps>("annotate");
 
-export type Status = { kind: "pending" } | { kind: "error"; reason: string } | { kind: "ready"; title?: string };
+// A renderer can supply localized annotation metadata without changing its static defaults.
+export type Status =
+	| { kind: "pending" }
+	| { kind: "error"; reason: string }
+	| { kind: "ready"; title?: string; subject?: Pick<VisualSource, "title" | "filename"> };
 export type RenderProps = {
 	source: string;
 	dark: boolean;
@@ -27,7 +31,7 @@ export type Renderer = VisualSource & {
 	kind: string;
 	component: ComponentType<RenderProps>;
 };
-export const Renderers = plugin("hermes.visualizations").registry<
+export const Renderers = plugin("satochiche.visualizations").registry<
 	readonly Renderer[],
 	ReadonlyMap<string, TableItem<Renderer>>
 >("renderers", { version: 1 });

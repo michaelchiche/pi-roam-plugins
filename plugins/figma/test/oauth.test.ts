@@ -11,7 +11,7 @@ import {
 	registerFigmaClient,
 } from "../oauth.ts";
 
-test("newPkce produit des valeurs base64url distinctes et S256 cohérent", async () => {
+test("newPkce creates distinct base64url values and a matching S256 challenge", async () => {
 	const a = await newPkce();
 	const b = await newPkce();
 	assert.notEqual(a.verifier, b.verifier);
@@ -20,7 +20,7 @@ test("newPkce produit des valeurs base64url distinctes et S256 cohérent", async
 	assert.equal(a.challenge, Buffer.from(digest).toString("base64url"));
 });
 
-test("buildAuthorizeUrl cible Figma avec PKCE, scope et resource MCP", () => {
+test("buildAuthorizeUrl targets Figma with PKCE, scope and MCP resource", () => {
 	const url = new URL(
 		buildAuthorizeUrl({
 			clientId: "client-123",
@@ -37,7 +37,7 @@ test("buildAuthorizeUrl cible Figma avec PKCE, scope et resource MCP", () => {
 	assert.equal(url.searchParams.get("resource"), FIGMA_MCP_URL);
 });
 
-test("parseReturnUrl valide state et extrait code ou erreur", () => {
+test("parseReturnUrl checks state and extracts a code or error", () => {
 	const ok = parseReturnUrl("http://127.0.0.1:51234/callback?code=abc&state=s1&iss=https%3A%2F%2Fapi.figma.com", "s1");
 	assert.deepEqual(ok, { code: "abc" });
 
@@ -55,12 +55,12 @@ test("parseReturnUrl valide state et extrait code ou erreur", () => {
 	assert.ok("error" in oauthErr);
 });
 
-test("registerFigmaClient renvoie un message explicite sur un client_name refusé (403)", async () => {
+test("registerFigmaClient explains registration refusals (403)", async () => {
 	const fakeFetch = (async () => new Response("Forbidden", { status: 403 })) as typeof fetch;
-	await assert.rejects(() => registerFigmaClient(DEFAULT_CLIENT_NAME, fakeFetch), /Pi Roam.*HTTP 403.*autoriser/);
+	await assert.rejects(() => registerFigmaClient(DEFAULT_CLIENT_NAME, fakeFetch), /Pi Roam.*HTTP 403.*approve/);
 });
 
-test("registerFigmaClient envoie le nom de Pi Roam et un redirect loopback", async () => {
+test("registerFigmaClient sends the Pi Roam name and a loopback redirect", async () => {
 	let sentBody: Record<string, unknown> = {};
 	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
 		sentBody = JSON.parse(String(init?.body));
@@ -73,7 +73,7 @@ test("registerFigmaClient envoie le nom de Pi Roam et un redirect loopback", asy
 	assert.equal(sentBody.token_endpoint_auth_method, "client_secret_basic");
 });
 
-test("exchangeAuthorizationCode puis refreshTokens utilisent Basic auth et conservent le refresh token en rotation", async () => {
+test("exchangeAuthorizationCode and refreshTokens use Basic auth and preserve a refresh token when not rotated", async () => {
 	const seen: { auth: string | null; body: URLSearchParams }[] = [];
 	const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
 		const headers = new Headers(init?.headers);
@@ -105,7 +105,7 @@ test("exchangeAuthorizationCode puis refreshTokens utilisent Basic auth et conse
 	assert.equal(seen[1].body.get("grant_type"), "refresh_token");
 });
 
-test("refuse une autre identité avant tout enregistrement et ne réaffiche pas les réponses du fournisseur", async () => {
+test("rejects other identities before registration and never echoes provider responses", async () => {
 	assert.equal(DEFAULT_CLIENT_NAME, "Pi Roam");
 	let calls = 0;
 	const refused: typeof fetch = async (_url, init) => {
@@ -142,7 +142,7 @@ test("refuse une autre identité avant tout enregistrement et ne réaffiche pas 
 	);
 });
 
-test("refuse les retours ambigus, les identifiants dans l'URL et tout autre chemin", () => {
+test("rejects ambiguous callbacks, credentials in URLs and other paths", () => {
 	for (const raw of [
 		"http://127.0.0.1:51234/other?code=abc&state=s1",
 		"http://a:b@127.0.0.1:51234/callback?code=abc&state=s1",

@@ -55,6 +55,9 @@ describe("cleanTitle", () => {
 	it("refuse les coupures au lieu de renvoyer un fragment", () => {
 		for (const raw of [
 			"Correctif chargement vidéo du",
+			"Video loading for",
+			"Fixing the",
+			"Account settings and",
 			"Réglages de la",
 			"Accès à l’",
 			"Export et",
@@ -68,6 +71,7 @@ describe("cleanTitle", () => {
 			assert.equal(cleanTitle(raw), null, raw);
 		}
 		assert.equal(cleanTitle("Menu du lecteur"), "Menu du lecteur");
+		assert.equal(cleanTitle('Title: "Video loading."'), "Video loading");
 		assert.equal(cleanTitle("Suivi du réseau"), "Suivi du réseau");
 	});
 });

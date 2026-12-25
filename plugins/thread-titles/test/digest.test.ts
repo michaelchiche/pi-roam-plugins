@@ -60,13 +60,24 @@ it("reproduit le piège des pages de 100 entrées et prouve que le digest voit t
 	const digest = buildThreadDigest(samples.early, samples.recent);
 	assert.ok(digest.includes("PLUGIN TITRES INITIAL"));
 	assert.ok(digest.includes("numéro 39"));
-	assert.ok(digest.includes("OUVERTURE DU THREAD"));
+	assert.ok(digest.includes("OPENING"));
 	assert.ok(digest.length < 20_000);
 
 	const prompt = buildTitlePrompt("Ancien titre", digest, "auto", 30);
 	assert.doesNotMatch(prompt, /Demo/);
 	assert.ok(prompt.includes("HARD LIMIT"));
 	assert.ok(prompt.includes("30"));
+});
+
+it("follows the conversation language rather than the UI or previous title", () => {
+	for (const text of ["Fix the video loader", "Corrige le chargement vidéo"]) {
+		const digest = buildThreadDigest([{ role: "user", text }], [{ role: "assistant", text: "OK" }]);
+		const prompt = buildTitlePrompt("Old title", digest, "auto");
+		assert.ok(prompt.includes(text));
+		assert.match(prompt, /English for English conversations and French for French conversations/);
+		assert.match(prompt, /If unclear, use English/);
+		assert.doesNotMatch(prompt, /in French,|French label|French phrase|Utilisateur|Titre actuel/);
+	}
 });
 
 it("utilise la variante courte sans deuxième appel", async () => {
@@ -91,7 +102,7 @@ it("redemande une reformulation une seule fois puis renonce si nécessaire", asy
 			return JSON.stringify({ title: prompts.length === 1 ? "Réglage des menus" : retry, kind: "refine" });
 		});
 		assert.equal(prompts.length, 2);
-		assert.match(prompts[1]!, /Reformule.*12 caractères/);
+		assert.match(prompts[1]!, /Rewrite in the user’s language.*12 characters/);
 		assert.equal(result?.title ?? null, retry === "Menu vidéo" ? retry : null);
 	}
 });

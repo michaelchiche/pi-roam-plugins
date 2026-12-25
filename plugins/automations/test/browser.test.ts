@@ -6,10 +6,26 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	openPage,
+	owner,
+	PHONE,
+	SHOTS,
+	thingsStore,
+} from "@earendil-works/pi-roam/v1/testing";
 import { AutomationsApp, Proposal } from "../contract.ts";
 
 const shots = SHOTS;
+// Use a fictional name in screenshots rather than the test machine’s account name.
+const demoOwner: typeof owner = async (server, ctx) => {
+	const me = await owner(server, ctx);
+	const name = "Alex";
+	await (await thingsStore(server.host, ctx)).renamePerson({ person: me.person, name }, ctx);
+	return { ...me, name };
+};
 async function temporaryPlugin(t: TestContext) {
 	const root = join(import.meta.dirname, "..");
 	await mkdir(shots, { recursive: true });
@@ -26,7 +42,10 @@ it(
 	{ skip: BROWSER_SKIP },
 	async (t) => {
 		const fixture = await temporaryPlugin(t);
-		const page = await openPage({ plugins: [fixture], as: owner, viewport: DESKTOP, colorScheme: "dark" }, context);
+		const page = await openPage(
+			{ plugins: [fixture], as: demoOwner, viewport: DESKTOP, colorScheme: "dark" },
+			context,
+		);
 		const { browser: b, server, as: by } = page;
 		try {
 			const folder = join(server.home, "editing");
@@ -39,7 +58,7 @@ it(
 					Project,
 					{
 						workspace: id,
-						name: "Test local",
+						name: "Web app",
 						input: { folder: ids.folder(folder) },
 						by: { kind: "person", person: by.person },
 					},
@@ -55,12 +74,12 @@ it(
 				await b.settled(selector);
 				await b.click(selector);
 			};
-			const box = '[aria-label="Graphe interactif"]';
+			const box = '[aria-label="Interactive graph"]';
 			const graph = `document.querySelector('${box}[aria-busy="false"] img')?.naturalWidth>0`;
 			const waitGraph = async () => {
-				await b.wait(`(${graph})||document.body.textContent.includes('Graphe indisponible')`);
+				await b.wait(`(${graph})||document.body.textContent.includes('Graph unavailable')`);
 				assert.ok(
-					!(await b.evaluate(`document.body.textContent.includes('Graphe indisponible')`)),
+					!(await b.evaluate(`document.body.textContent.includes('Graph unavailable')`)),
 					"Graph could not be rendered",
 				);
 				await b.wait(graph);
@@ -86,9 +105,9 @@ it(
 				await b.evaluate(`document.querySelector('[data-test-action]')?.removeAttribute('data-test-action')`);
 			};
 			const nodes = (i: number) => `[data-node="${i}"]`;
-			const open = (i: number) => `button[aria-label^="Ouvrir l’étape ${i + 1} :"]`;
+			const open = (i: number) => `button[aria-label^="Open step ${i + 1}:"]`;
 			const add = (i: number) =>
-				i < 0 ? '[aria-label="Ajouter après le lancement"]' : `[aria-label="Ajouter après l’étape ${i + 1}"]`;
+				i < 0 ? '[aria-label="Add after start"]' : `[aria-label="Add after step ${i + 1}"]`;
 			const centre = async (selector: string) => {
 				const box = await b.box(selector);
 				return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -97,16 +116,18 @@ it(
 				await b.wait(`document.querySelectorAll('[data-node]').length===${n + 1}`);
 				await waitGraph();
 			};
-			const closed = '[aria-label="Fermer l’inspecteur"]';
-			const undo = '[aria-label="Annuler la dernière modification"]';
-			const redo = '[aria-label="Rétablir"]';
+			const closed = '[aria-label="Close inspector"]';
+			const undo = '[aria-label="Undo last change"]';
+			const redo = '[aria-label="Redo"]';
 			const waitText = async (text: string) => b.wait(`document.body.innerText.includes(${JSON.stringify(text)})`);
 			const move = async (selector: string, x: number, y: number) => {
 				const pos = await centre(selector);
 				await b.drag(selector, pos.x + x, pos.y + y);
 				await waitGraph();
 			};
-			await press("Activer le canevas Mastra");
+			await waitText("Code review");
+			await shot("workflow");
+			await press("Enable Mastra canvas");
 			await count(2);
 			await shot("desk");
 			const original = await centre(nodes(0));
@@ -120,90 +141,90 @@ it(
 			await click(redo);
 			await waitGraph();
 			assert.deepEqual(await centre(nodes(0)), moved);
-			await click('[aria-label="Ranger les étapes"]');
+			await click('[aria-label="Arrange steps"]');
 			await waitGraph();
 			const port = await centre(open(0));
 			await b.drag(add(1), port.x, port.y);
-			await waitText("créerait un cycle");
-			await click('[aria-label="Masquer le message"]');
+			await waitText("would create a cycle");
+			await click('[aria-label="Dismiss message"]');
 			const target = await centre(open(1));
 			await b.drag(add(-1), target.x, target.y);
-			await waitText("Relier cette étape");
-			await press("Déplacer et relier");
-			await waitText("Prompt de l’étape 1");
+			await waitText("Connect this step");
+			await press("Move and connect");
+			await waitText("Prompt for step 1");
 			assert.match(
 				await b.evaluate<string>(`document.querySelector('[data-node="0"]').textContent`),
-				/Proposer des tests/,
+				/Suggest tests/,
 			);
 			await click(undo);
 			await waitGraph();
 			await click(open(1));
 			await shot("first");
-			await click('[aria-label="Étape 2 en parallèle avec l’étape 1"]');
+			await click('[aria-label="Step 2 in parallel with step 1"]');
 			await waitGraph();
 			await shot("parallel");
 			assert.ok((await centre(open(1))).y > (await centre(open(0))).y);
-			await click('[aria-label="Approbation avant le groupe de l’étape 1"]');
+			await click('[aria-label="Approval before the group at step 1"]');
 			await click(closed);
 			await click(add(1));
 			await shot("add");
-			await press("Faire une synthèse");
-			await press("Ajouter l’étape");
+			await press("Summarize");
+			await press("Add step");
 			await count(3);
 			await shot("joined");
-			await b.type('[aria-label="Nom de l’étape"]', "Synthèse");
-			await click('[aria-label="Insérer {{sujet}}"]');
-			await press("Aperçu");
-			await waitText("Prompt simulé");
+			await b.type('[aria-label="Step name"]', "Summary");
+			await click('[aria-label="Insert {{topic}}"]');
+			await press("Preview");
+			await waitText("Simulated prompt");
 			await shot("preview");
 			await b.escape();
 			await b.wait(`!document.querySelector('[data-step]')`);
-			await click('[aria-label^="Insérer avant le groupe de l’étape 1,"]');
-			await press("Bilan du jour");
-			await press("Ajouter l’étape");
+			await click('[aria-label^="Insert before the group at step 1,"]');
+			await press("Daily recap");
+			await press("Add step");
 			await count(4);
 			await click(closed);
 			await waitGraph();
-			await click('[aria-label="Simuler"]');
-			await press("Groupe suivant");
-			await waitText("2 agents en parallèle");
+			await click('[aria-label="Simulate"]');
+			await press("Next group");
+			await waitText("2 agents in parallel");
 			await shot("simulation");
-			await press("Groupe suivant");
-			await press("Terminer");
+			await press("Next group");
+			await press("Finish");
 			await waitDesktopFit();
 			const position = await centre(open(0));
 			await move(open(0), 0, -44);
 			const offset = await centre(open(0));
 			assert.ok(Math.abs(offset.y - position.y + 44) <= 2);
-			await press("Liste");
-			await waitText("Utiliser Mastra");
-			await press("Voir le graphe");
+			await press("List");
+			await waitText("Use Mastra");
+			await press("Show graph");
 			await b.wait(`document.querySelector('${box} img')?.naturalWidth>0`);
 			await click(open(1));
 			await b.wait(`document.activeElement?.matches('[data-step="1"] textarea')`);
-			await press("Canevas");
+			await press("Canvas");
 			await count(4);
 			assert.deepEqual(await centre(open(0)), offset);
-			await click('[aria-label="Enregistrer"]');
-			await waitText("Mes workflows");
-			await waitText("Nouveau canevas Mastra");
-			await press("Modifier");
+			await click('[aria-label="Save"]');
+			await waitText("My workflows");
+			await waitText("New Mastra canvas");
+			await press("Edit");
 			await count(4);
 			assert.deepEqual(await centre(open(0)), offset);
-			assert.match(await b.evaluate<string>(`document.querySelector('[data-node="3"]').textContent`), /Synthèse/);
-			await click('[aria-label="Ranger les étapes"]');
+			assert.match(await b.evaluate<string>(`document.querySelector('[data-node="3"]').textContent`), /Summary/);
+			await click('[aria-label="Arrange steps"]');
 			await waitGraph();
 			await b.size({ ...DESKTOP, width: 1584, height: 970 });
 			await waitDesktopFit();
 			await click(open(2));
-			await waitText("Prompt de l’étape 3");
+			await waitText("Prompt for step 3");
 			await shot("desktop");
 			await b.escape();
-			await b.wait(`document.activeElement?.matches('[aria-label^="Ouvrir l’étape 3 :"]')`);
+			await b.wait(`document.activeElement?.matches('[aria-label^="Open step 3:"]')`);
 			await waitDesktopFit();
 			await click(open(2));
 			await b.size({ ...DESKTOP, width: 856, height: 762 });
-			await b.wait(`document.querySelector('[data-vertical] [aria-label="Graphe interactif"]')!==null`);
+			await b.wait(`document.querySelector('[data-vertical] [aria-label="Interactive graph"]')!==null`);
 			await waitGraph();
 			await shot("tablet");
 			await b.size(PHONE);
@@ -219,15 +240,15 @@ it(
 			assert.ok((await centre(open(0))).y < start - 50);
 			await b.size({ ...PHONE, width: 320, height: 680 });
 			await shot("small");
-			await click('[aria-label="Lancer"]');
-			await waitText("Enregistrer et lancer");
+			await click('[aria-label="Run"]');
+			await waitText("Save and run");
 			await shot("confirm");
 			assert.ok(
 				await b.evaluate(
-					`Array.from(document.querySelectorAll('button')).find(el=>el.textContent.includes('Enregistrer et lancer')).disabled`,
+					`Array.from(document.querySelectorAll('button')).find(el=>el.textContent.includes('Save and run')).disabled`,
 				),
 			);
-			await click('[aria-label="Fermer le panneau"]');
+			await click('[aria-label="Close panel"]');
 			assert.deepEqual(b.errors, []);
 		} catch (e) {
 			console.log(b.console.slice(-4));
@@ -246,7 +267,7 @@ it(
 	async (t) => {
 		const fixture = await temporaryPlugin(t);
 		const page = await openPage(
-			{ plugins: [fixture], as: owner, viewport: { ...DESKTOP, width: 1330, height: 720 }, colorScheme: "dark" },
+			{ plugins: [fixture], as: demoOwner, viewport: { ...DESKTOP, width: 1330, height: 720 }, colorScheme: "dark" },
 			context,
 		);
 		const { browser: b, server, as: person } = page;
@@ -260,23 +281,23 @@ it(
 				const { workspace: project } = await makeWorkspace(
 					things,
 					Project,
-					{ workspace: pi, name: "Site de test", input: { folder: ids.folder(folder) }, by },
+					{ workspace: pi, name: "Demo site", input: { folder: ids.folder(folder) }, by },
 					ctx,
 				);
 				const { workspace } = await makeWorkspace(
 					things,
 					SessionWorkspace,
-					{ workspace: project, name: "Tâches", input: { shared: false, nameFromFirstMessage: false }, by },
+					{ workspace: project, name: "Tasks", input: { shared: false, nameFromFirstMessage: false }, by },
 					ctx,
 				);
-				const name = "Préparer une revue de code";
+				const name = "Prepare a code review";
 				const steps = [
-					"Lire le ticket {{sujet}} et le résumer. Ne rien modifier.",
-					"Relever les changements pertinents puis proposer un plan de revue.",
-					"Repérer les risques de régression et classer les risques.",
-					"Préparer un plan de test.",
-					"Rédiger la synthèse de la revue.",
-					"Finaliser le rapport de revue.",
+					"Read ticket {{topic}} and summarize it. Do not edit anything.",
+					"Identify relevant changes and suggest a review plan.",
+					"Identify regression risks and rank them by severity.",
+					"Prepare a test plan.",
+					"Summarize the review.",
+					"Finalize the review report.",
 				].map((prompt, i) => ({ prompt, condition: "", approval: i === 4, retries: 0 }));
 				const { thing } = await makeThing(
 					things,
@@ -291,9 +312,9 @@ it(
 				);
 				return `/w/${pi}/${project}/${workspace}/-/~thing/${thing}?app=${CodingApp}`;
 			}, context);
-			const root = '[lang="fr"]:has(> div > nav[aria-label="Automations"])';
+			const root = '[lang="en"]:has(> div > nav[aria-label="Automations"])';
 			const el = `document.querySelector('${root}')`;
-			const graph = '[aria-label="Graphe interactif"]';
+			const graph = '[aria-label="Interactive graph"]';
 			async function checkTab(phone: boolean) {
 				const label = phone ? "phone" : "desktop";
 				await page.open(url);
@@ -314,31 +335,37 @@ it(
 					await b.call("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaY, deltaX: 0 });
 				};
 				await b.screenshot(join(shots, `proposal-${label}.png`));
-				// Wait for the first gesture to finish; never assume a wheel delta equals the scrolled distance.
-				await b.evaluate(
-					`void ${el}.addEventListener('scrollend', e => e.target.dataset.scrolled = 'yes', {once:true})`,
-				);
-				if (phone) await b.swipe(x, y, x, y - 195);
-				else {
-					await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-					await wheel(330);
+				// A touch fling can travel farther than its reverse. Wait for each real gesture
+				// to settle and repeat the return gesture if necessary, without forcing scrollTop.
+				async function scroll(back: boolean) {
+					await b.evaluate(
+						`(() => {const root = ${el}; delete root.dataset.scrolled; root.addEventListener('scrollend', () => root.dataset.scrolled='yes',{once:true});})()`,
+					);
+					if (phone) {
+						if (back) await b.swipe(x, y - 245, x, y + 55);
+						else await b.swipe(x, y, x, y - 195);
+					} else {
+						await b.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+						await wheel(back ? -(await b.evaluate<number>(`${el}.scrollHeight`)) : 330);
+					}
+					await b.wait(`${el}.dataset.scrolled==='yes'`);
 				}
-				await b.wait(`${el}.scrollTop>100 && ${el}.dataset.scrolled==='yes'`);
+				await scroll(false);
+				assert.ok(await b.evaluate(`${el}.scrollTop>100`));
 				await b.screenshot(join(shots, `proposal-scrolled-${label}.png`));
-				if (phone) await b.swipe(x, y - 245, x, y + 55);
-				else await wheel(-(await b.evaluate<number>(`${el}.scrollHeight`)));
-				await b.wait(`${el}.scrollTop===0`);
+				for (let i = 0; i < 5 && (await b.evaluate(`${el}.scrollTop>0`)); i++) await scroll(true);
+				assert.equal(await b.evaluate(`${el}.scrollTop`), 0);
 				await b.evaluate(
-					`Array.from(${el}.querySelectorAll('button')).find(b=>b.textContent.trim()==='Activer le canevas Mastra').setAttribute('data-test-action','yes')`,
+					`Array.from(${el}.querySelectorAll('button')).find(b=>b.textContent.trim()==='Enable Mastra canvas').setAttribute('data-test-action','yes')`,
 				);
 				await b.click("[data-test-action]");
 				await b.wait(`document.querySelector('${graph}')`);
 				assert.ok((await b.box(graph)).height > 330, "the canvas must have a usable height");
 				await b.wait(`document.querySelector('${graph} img')?.naturalWidth>0`);
 				await b.screenshot(join(shots, `proposal-canvas-${label}.png`));
-				await b.click('button[aria-label^="Ouvrir l’étape 1 :"]');
-				await b.wait(`document.querySelector('textarea[aria-label="Prompt de l’étape 1"]')`);
-				await b.click('button[aria-label="Fermer l’inspecteur"]');
+				await b.click('button[aria-label^="Open step 1:"]');
+				await b.wait(`document.querySelector('textarea[aria-label="Prompt for step 1"]')`);
+				await b.click('button[aria-label="Close inspector"]');
 				await b.wait(`!document.querySelector('[data-step]')`);
 				const start = `document.querySelector('[data-node="-1"]').getBoundingClientRect().top`;
 				const top = await b.evaluate<number>(start);

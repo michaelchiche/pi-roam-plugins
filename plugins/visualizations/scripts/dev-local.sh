@@ -14,7 +14,7 @@ const {devDependencies,dependencies}=require('./package.json');
 const sdk='@earendil-works/pi-roam';
 if(require(`${process.argv[2]}/node_modules/${sdk}/package.json`).version!==devDependencies[sdk])throw Error('Incorrect Pi Roam version');
 delete devDependencies[sdk];
-if (dependencies?.['hermes-visualizations']) dependencies['hermes-visualizations']='file:'+require('node:path').resolve('../visualizations');
+if (dependencies?.['satochiche-visualizations']) dependencies['satochiche-visualizations']='file:'+require('node:path').resolve('../visualizations');
 console.log(JSON.stringify({private:true, devDependencies, dependencies}));
 NODE
 (cd "$tmp" && npm install --install-links --legacy-peer-deps --ignore-scripts --no-audit --no-fund)

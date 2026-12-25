@@ -21,7 +21,7 @@ export default defineFacet((host, self) => {
 				const own = await ctx.get(SessionRequests, { session });
 				const row = await own.read({ request }, ctx);
 				if (row.type !== ChoiceRequest.name || row.status !== "resolved")
-					throw invalid("args", "Expected a resolved hermes.ask choice from this session.");
+					throw invalid("args", "Expected a resolved satochiche.ask choice from this session.");
 				const outcome = (await ctx.get(RequestOutcomeOf, { request })).outcome.value;
 				if (outcome.kind !== "resolved") throw invalid("args", "Choice no longer available.");
 				const result = ChoiceRequest.answerAt(outcome.result);

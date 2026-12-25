@@ -28,7 +28,7 @@ export interface TitleTurn {
 
 // Une fin suspendue reste un fragment, même si elle tient dans la limite.
 const UNFINISHED_END =
-	/(?:…|\.{2,}|[,;:·|/’'–—-]|(?:^|\s)(?:à|au|aux|avec|dans|de|des|du|en|entre|et|la|le|les|ou|par|pour|sans|sur|un|une|vers|via))$/iu;
+	/(?:…|\.{2,}|[,;:·|/’'–—-]|(?:^|\s)(?:à|au|aux|avec|dans|de|des|du|en|entre|et|la|le|les|ou|par|pour|sans|sur|un|une|vers|via|an|and|between|for|from|into|of|or|the|to|with|without))$/iu;
 
 /** Nettoie la présentation, mais ne fabrique jamais un titre en découpant la proposition. */
 export function cleanTitle(raw: string, maxLength: number = DEFAULT_MAX_TITLE_LENGTH): string | null {
@@ -75,8 +75,7 @@ export function parseTitleAnswer(text: string, maxLength: number = DEFAULT_MAX_T
 	return { title, kind, reason };
 }
 
-const sameText = (a: string, b: string): boolean =>
-	a.trim().toLocaleLowerCase("fr") === b.trim().toLocaleLowerCase("fr");
+const sameText = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Le nom natif de Pi Roam vient du premier message (sessions/naming.ts, 100 unités UTF-16). */
 export function isNativeTitle(name: string, early: readonly TitleTurn[]): boolean {
@@ -246,16 +245,17 @@ export const TITLE_SYSTEM_INSTRUCTIONS = [
 	"Answer ONLY with one JSON object, no Markdown fence, no extra text:",
 	'{"title":"...","shortTitle":"...","kind":"same|refine|shift","reason":"..."}',
 	"Rules:",
-	"- title: in French, specific and immediately recognizable in a sidebar, plain text without quotes, emoji or trailing period. Use a self-contained noun phrase, not a sentence. Put the distinctive subject first.",
-	"- shortTitle: a second, more compact French label for the same topic. Keep the key subject, drop secondary details. Both titles must make sense on their own. Never cut a word or phrase, use ellipses or end on a connecting word.",
-	"- Example of rewriting: 'Correction du chargement des vidéos' becomes 'Chargement vidéo', never 'Correction du chargement des'.",
-	"- Judge the thread's identity primarily from the OUVERTURE (opening messages that created the thread) and the main arc of user requests in SUITES. Use ÉCHANGES RÉCENTS only to refine or detect a genuine pivot.",
+	"- Write title, shortTitle and reason in the predominant language of the user's requests. Use English for English conversations and French for French conversations. Ignore the language of these instructions, code, quoted examples and the current title. If unclear, use English.",
+	"- title: specific and immediately recognizable in a sidebar, plain text without quotes, emoji or trailing period. Use a self-contained noun phrase, not a sentence. Put the distinctive subject first.",
+	"- shortTitle: a second, more compact label for the same topic. Keep the key subject, drop secondary details. Both titles must make sense on their own. Never cut a word or phrase, use ellipses or end on a connecting word.",
+	"- Example of rewriting: 'Fixing video loading issues' becomes 'Video loading', never 'Fixing the'.",
+	"- Judge the thread's identity primarily from the OPENING and the main arc of user requests in FOLLOW-UPS. Use RECENT EXCHANGES only to refine or detect a genuine pivot.",
 	"- A follow-up about a detail, a test, a parameter, a rename, a length limit or a UI tweak of the SAME feature is NOT a new subject.",
 	"- kind 'same': the current title already matches the thread's overall subject well, even if the latest message deals with a detail.",
 	"- kind 'refine': same overall subject, but the current title is vague, raw (a truncated first message) or incomplete, and your title describes the thread better.",
 	"- kind 'shift': ONLY when the thread has genuinely and durably pivoted to a different main task or project (not a brief side question, test or one-off tweak).",
 	"- Keep a ticket key or PR number ONLY if present in the conversation and central to its subject. Never invent one.",
-	"- reason: a very short French phrase (max 12 words) explaining a proposal, or '' when kind is 'same'.",
+	"- reason: a very short phrase (max 12 words) explaining a proposal, or '' when kind is 'same'.",
 ].join("\n");
 
 const flat = (text: string): string => text.replace(/\s+/g, " ").trim();
@@ -315,20 +315,17 @@ export function buildThreadDigest(earlyTurns: readonly TitleTurn[], recentTurns:
 	const sections: string[] = [];
 	if (opening.length > 0) {
 		sections.push(
-			"OUVERTURE DU THREAD (objectif initial qui a créé le fil — base principale du titre) :\n" +
-				opening.map((t, i) => `${i + 1}. « ${t} »`).join("\n"),
+			"OPENING (original goal, primary basis for the title):\n" +
+				opening.map((t, i) => `${i + 1}. “${t}”`).join("\n"),
 		);
 	}
 	if (middle.length > 0) {
-		sections.push(
-			"SUITES DE LA DISCUSSION (sujets abordés entre l'ouverture et la fin, échantillon chronologique) :\n" +
-				middle.map((t) => `- « ${t} »`).join("\n"),
-		);
+		sections.push(`FOLLOW-UPS (chronological sample):\n${middle.map((t) => `- “${t}”`).join("\n")}`);
 	}
 	if (recentChrono.length > 0) {
 		sections.push(
-			"ÉCHANGES RÉCENTS (derniers développements — utiles pour préciser, PAS pour définir seuls le thread) :\n" +
-				recentChrono.map((t) => `${t.role === "user" ? "Utilisateur" : "Assistant"} : ${t.text}`).join("\n"),
+			"RECENT EXCHANGES (for refinement, NOT the sole basis for the title):\n" +
+				recentChrono.map((t) => `${t.role === "user" ? "User" : "Assistant"}: ${t.text}`).join("\n"),
 		);
 	}
 	return sections.join("\n\n");
@@ -345,13 +342,13 @@ export function buildTitlePrompt(
 		`- HARD LIMIT: each title MUST contain AT MOST ${maxLength} characters, including spaces, ticket keys and punctuation. Aim for ${Math.floor(maxLength * 0.7)} or fewer for shortTitle.`,
 		`- If the current title exceeds ${maxLength} characters or looks cut off, use 'refine' even if the topic is unchanged.`,
 		"",
-		`Titre actuel du thread : « ${currentName} »`,
-		`Mode choisi par la personne : ${mode}`,
+		`Current title: “${currentName}”`,
+		`Selected mode: ${mode}`,
 		"",
-		"Voici la synthèse de l'ensemble du fil (du premier message aux plus récents) :",
+		"Conversation excerpts (earliest to latest):",
 		digest,
 		"",
-		"Rappel : nomme le SUJET GLOBAL du thread en te fondant d'abord sur son objectif initial et son déroulé général, pas sur le dernier message isolément.",
+		"Name the OVERALL subject in the user's language. Base it on the original goal and main arc, not the last message alone.",
 	].join("\n");
 }
 

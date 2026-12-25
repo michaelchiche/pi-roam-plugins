@@ -71,7 +71,7 @@ it("keeps the built-in footer and native source without a renderer", async () =>
 	);
 	await page.screen.findByText("Pied de réponse");
 	assert.equal(page.screen.getByRole("article").querySelector("pre code")?.textContent, "{bad}");
-	assert.equal(page.screen.getByRole("article").querySelector("[data-hermes-visual]"), null);
+	assert.equal(page.screen.getByRole("article").querySelector("[data-satochiche-visual]"), null);
 });
 it("limits only registered languages and accepts new renderers without core changes", async () => {
 	const markdown = [...Array(13).fill("```flint\n{}\n```"), ...Array(15).fill("~~~CUSTOM\n{}\n~~~")].join("\n\n");

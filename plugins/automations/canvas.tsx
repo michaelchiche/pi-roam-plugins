@@ -16,6 +16,7 @@ import s from "./canvas.module.css";
 import { type Layout, layout, type Point } from "./canvas-layout.ts";
 import { draft, step, stepTitle } from "./editor-fields.tsx";
 import { groupIndices } from "./engine.ts";
+import { useText } from "./language.ts";
 import type { Draft, Flow, Step } from "./model.ts";
 import { useDark } from "./use-dark.ts";
 
@@ -144,16 +145,17 @@ function angle(scene: Layout, link: Layout["links"][number], vertical: boolean) 
 	return dx < 0 ? 180 : 0;
 }
 function NodeLabel({ flow, index, planned }: { flow: Draft; index: number; planned: boolean }) {
+	const t = useText();
 	if (index === -1)
 		return (
 			<>
 				<span className={s.kind}>
 					{planned ? <CalendarMonthIcon /> : <BoltIcon />}
-					{planned ? "Planifié" : "Manuel"}
+					{planned ? t("Scheduled", "Planifié") : t("Manual", "Manuel")}
 					<EditIcon />
 				</span>
-				<strong>Lancement</strong>
-				<small>{planned ? flow.cron : "Au clic sur Lancer"}</small>
+				<strong>{t("Start", "Lancement")}</strong>
+				<small>{planned ? flow.cron : t("When you click Run", "Au clic sur Lancer")}</small>
 			</>
 		);
 	const block = flow.steps[index],
@@ -165,16 +167,19 @@ function NodeLabel({ flow, index, planned }: { flow: Draft; index: number; plann
 		<>
 			<span className={s.kind} data-join={join > 1 || undefined}>
 				{join > 1 ? <LayersIcon /> : <AutoAwesomeIcon />}
-				{join > 1 ? `Jonction · ${join}` : "Agent Pi"}
+				{join > 1 ? t(`Join · ${join}`, `Jonction · ${join}`) : t("Pi agent", "Agent Pi")}
 				{approval && (
-					<span className={s.lock} title="Accord requis avant le groupe">
+					<span
+						className={s.lock}
+						title={t("Approval required before the group", "Accord requis avant le groupe")}
+					>
 						<LockIcon />
 					</span>
 				)}
 				<EditIcon />
 			</span>
-			<strong>{stepTitle(block)}</strong>
-			<small>{model ? model.slice(model.indexOf("/") + 1) : "Modèle du projet"}</small>
+			<strong>{stepTitle(block, t)}</strong>
+			<small>{model ? model.slice(model.indexOf("/") + 1) : t("Project model", "Modèle du projet")}</small>
 		</>
 	);
 }
@@ -191,6 +196,7 @@ export function Canvas({
 	tidy,
 	list,
 }: Props) {
+	const t = useText();
 	const { ref, w, h } = useSize();
 	const vertical = w < 640;
 	const { scene, loading, retry, failed } = useLayout(flow, vertical, w > 0 && h > 0);
@@ -316,16 +322,19 @@ export function Canvas({
 		<div ref={ref} className={s.map} data-vertical={vertical || undefined}>
 			<div className={s.help}>
 				{moving?.kind === "link"
-					? "Déposer sur une étape pour la relier"
+					? t("Drop on a step to connect", "Déposer sur une étape pour la relier")
 					: moving?.kind === "move"
-						? "Déplacement visuel · ordre inchangé"
+						? t("Moving the card won’t change the order", "Déplacement visuel · ordre inchangé")
 						: vertical
-							? "+ pour ajouter · Chevron pour insérer"
-							: "Cliquez sur + pour ajouter, glissez-le pour relier · Chevron pour insérer"}
+							? t("+ to add · Chevron to insert", "+ pour ajouter · Chevron pour insérer")
+							: t(
+									"Click + to add, drag it to connect · Click a chevron to insert",
+									"Cliquez sur + pour ajouter, glissez-le pour relier · Chevron pour insérer",
+								)}
 			</div>
 			<section
 				className={s.glass}
-				aria-label="Graphe interactif"
+				aria-label={t("Interactive graph", "Graphe interactif")}
 				aria-busy={loading}
 				data-drag={moving?.kind}
 				onPointerDown={(e) => {
@@ -384,8 +393,11 @@ export function Canvas({
 									top: link.y,
 									transform: `translate(-50%, -50%) rotate(${angle(scene, link, vertical)}deg)`,
 								}}
-								aria-label={`Insérer avant le groupe de l’étape ${link.to + 1}, depuis ${link.from === -1 ? "le lancement" : `l’étape ${link.from + 1}`}`}
-								title="Insérer entre ces groupes"
+								aria-label={t(
+									`Insert before the group at step ${link.to + 1}, from ${link.from === -1 ? "the start" : `step ${link.from + 1}`}`,
+									`Insérer avant le groupe de l’étape ${link.to + 1}, depuis ${link.from === -1 ? "le lancement" : `l’étape ${link.from + 1}`}`,
+								)}
+								title={t("Insert between these groups", "Insérer entre ces groupes")}
 								disabled={occupied}
 								onClick={() => insert(link.from, true)}
 							>
@@ -395,7 +407,7 @@ export function Canvas({
 						{scene.nodes.map((n) => {
 							const i = n.index;
 							const first = i === -1;
-							const label = first ? "Lancement" : stepTitle(flow.steps[i]);
+							const label = first ? t("Start", "Lancement") : stepTitle(flow.steps[i], t);
 							const shift = moving?.kind === "move" && moving.index === i ? moving.delta : undefined;
 							return (
 								<div
@@ -416,10 +428,14 @@ export function Canvas({
 									<button
 										type="button"
 										className={s.open}
-										aria-label={first ? "Configurer le lancement" : `Ouvrir l’étape ${i + 1} : ${label}`}
+										aria-label={
+											first
+												? t("Configure start", "Configurer le lancement")
+												: t(`Open step ${i + 1}: ${label}`, `Ouvrir l’étape ${i + 1} : ${label}`)
+										}
 										aria-pressed={selected === i}
 										disabled={occupied}
-										title={first ? "Projet et planification" : label}
+										title={first ? t("Project and schedule", "Projet et planification") : label}
 										onPointerDown={(e) => {
 											suppress.current = false;
 											if (allowMove && !first) begin(e, "move", i);
@@ -431,8 +447,12 @@ export function Canvas({
 									<button
 										type="button"
 										className={s.port}
-										aria-label={first ? "Ajouter après le lancement" : `Ajouter après l’étape ${i + 1}`}
-										title="Ajouter ou relier"
+										aria-label={
+											first
+												? t("Add after start", "Ajouter après le lancement")
+												: t(`Add after step ${i + 1}`, `Ajouter après l’étape ${i + 1}`)
+										}
+										title={t("Add or connect", "Ajouter ou relier")}
 										disabled={occupied}
 										onPointerDown={(e) => begin(e, "link", i)}
 										onClick={(e) => click(e.detail, () => insert(i, false))}
@@ -462,12 +482,17 @@ export function Canvas({
 				{!show && (
 					<div className={s.message}>
 						{loading ? (
-							<output>Préparation du canevas…</output>
+							<output>{t("Preparing canvas…", "Préparation du canevas…")}</output>
 						) : (
 							<>
-								<span role="alert">Graphe indisponible. Le brouillon reste accessible en liste.</span>
+								<span role="alert">
+									{t(
+										"Graph unavailable. You can still edit the draft in the list.",
+										"Graphe indisponible. Le brouillon reste accessible en liste.",
+									)}
+								</span>
 								<button type="button" onClick={retry}>
-									Réessayer
+									{t("Retry", "Réessayer")}
 								</button>
 							</>
 						)}
@@ -479,15 +504,18 @@ export function Canvas({
 					type="button"
 					disabled={disabled}
 					onClick={list}
-					title="Revenir à la liste sans perdre les modifications"
+					title={t(
+						"Return to the list without losing changes",
+						"Revenir à la liste sans perdre les modifications",
+					)}
 				>
 					<ViewAgendaIcon />
-					Liste
+					{t("List", "Liste")}
 				</button>
 				<div className={s.zoom}>
 					<button
 						type="button"
-						aria-label="Zoom arrière"
+						aria-label={t("Zoom out", "Zoom arrière")}
 						disabled={!show || view.zoom <= 0.12}
 						onClick={() => zoom(0.82)}
 					>
@@ -495,24 +523,29 @@ export function Canvas({
 							<path stroke="currentColor" strokeWidth="1.7" d="M4 10h12" />
 						</svg>
 					</button>
-					<button type="button" aria-label="Taille réelle" onClick={() => zoom(1 / view.zoom)}>
+					<button type="button" aria-label={t("Actual size", "Taille réelle")} onClick={() => zoom(1 / view.zoom)}>
 						{Math.round(view.zoom * 100)} %
 					</button>
 					<button
 						type="button"
-						aria-label="Zoom avant"
+						aria-label={t("Zoom in", "Zoom avant")}
 						disabled={!show || view.zoom >= 2}
 						onClick={() => zoom(1.22)}
 					>
 						<AddIcon />
 					</button>
-					<button type="button" aria-label="Tout afficher" title="Tout afficher" onClick={center}>
+					<button
+						type="button"
+						aria-label={t("Fit to view", "Tout afficher")}
+						title={t("Fit to view", "Tout afficher")}
+						onClick={center}
+					>
 						<OpenInFullIcon />
 					</button>
 					<button
 						type="button"
-						aria-label="Ranger les étapes"
-						title="Rétablir les positions automatiques"
+						aria-label={t("Arrange steps", "Ranger les étapes")}
+						title={t("Restore automatic positions", "Rétablir les positions automatiques")}
 						disabled={disabled}
 						onClick={() => {
 							tidy();
@@ -520,7 +553,7 @@ export function Canvas({
 						}}
 					>
 						<LayersIcon />
-						<span>Ranger</span>
+						<span>{t("Arrange", "Ranger")}</span>
 					</button>
 				</div>
 			</div>

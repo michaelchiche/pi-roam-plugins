@@ -28,7 +28,7 @@ const READ = agentTool(Tools.name, "read");
 const ask = defineTool({
 	name: ASK,
 	description:
-		"Ask a person in this session to decide using one-click buttons or a custom answer in chat and Inbox. For non-empty options, give exactly one recommendation with your reason. Returns a receipt immediately, NOT the answer. The response arrives later as a status message in this conversation. On resolved, call " +
+		"Ask a person in this session to decide using one-click buttons or a custom answer in chat and Inbox. Write the question, context, labels, descriptions, alt text and recommendation in the person’s language. For non-empty options, give exactly one recommendation with your reason. Returns a receipt immediately, NOT the answer. The response arrives later as a status message in this conversation. On resolved, call " +
 		READ +
 		"({request}) for the text. End your turn after asking without repeating the options in prose, unless you still have independent work. Answers are shared with the session; never ask for secrets.",
 	parameters: ChoiceInput,
@@ -52,7 +52,7 @@ const ask = defineTool({
 const read = defineTool({
 	name: READ,
 	description:
-		"Read the person's reply to this session's hermes.ask card by request id, only after its resolved status message. Returns {text, alternatives?}. If alternatives is true, the person requested new options, not a decision. Do not poll.",
+		"Read the person's reply to this session's satochiche.ask card by request id, only after its resolved status message. Returns {text, alternatives?}. If alternatives is true, the person requested new options, not a decision. Do not poll.",
 	parameters: ByRequest,
 	structuredOutputSchema: ChoiceAnswer,
 	replay: "safe",
@@ -60,11 +60,11 @@ const read = defineTool({
 		answered(await chord(async (ctx) => (await ctx.get(Answers, {})).read(args, ctx), context)),
 });
 
-const choices = section("hermes_choices", ({ agent }) => {
+const choices = section("satochiche_choices", ({ agent }) => {
 	const has = (tool: string) => agent.callable.some(({ name }) => name === tool);
 	if (!agent.tools.some(({ name }) => name === CODEMODE_TOOL_NAME) || !has(READ)) return undefined;
 	const reply =
-		"On a resolved status for a hermes.ask card, get the person's answer with tools." +
+		"On a resolved status for a satochiche.ask card, get the person's answer with tools." +
 		READ +
 		"({request}). Never poll. Respect any qualification in a chosen answer. If alternatives is true, no choice was made.";
 	return has(ASK)

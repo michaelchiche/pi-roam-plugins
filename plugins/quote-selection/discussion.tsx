@@ -11,6 +11,7 @@ import {
 	useAction,
 	useHeld,
 	useLinks,
+	useMessages,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
@@ -19,6 +20,7 @@ import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useRef, useState } from "react";
 import { recentContext } from "./context.ts";
 import { discussionInput } from "./discussion-input.ts";
+import { messages } from "./messages.ts";
 import styles from "./quote.module.css";
 import { quoteChip } from "./quote.ts";
 
@@ -50,6 +52,7 @@ export function useIncomingQuote({ session, conversation }: Source) {
 }
 
 export function useDiscussion({ session, conversation }: Source) {
+	const { t } = useMessages(messages);
 	const own = useWorkspace(session, ["info"]);
 	const parentId = own.kind === "ready" ? (own.held.data.info.parent ?? undefined) : undefined;
 	const parent = useWorkspace(parentId, ["info"]);
@@ -75,16 +78,16 @@ export function useDiscussion({ session, conversation }: Source) {
 		[],
 	);
 	function prepare(text: string, body: Element) {
-		const chip = quoteChip(text);
+		const chip = quoteChip(text, t);
 		if (!chip) return;
 		setInclude(false);
-		setProposal({ excerpt: text, chip, context: recentContext(body, text) });
+		setProposal({ excerpt: text, chip, context: recentContext(body, text, t) });
 		active.current = chip;
 	}
 	async function create(close: () => void) {
 		if (!make || !proposal || !input || action.pending) return;
 		const result = await action.run((ctx) =>
-			make.makeWorkspace({ kind: SessionWorkspace.name, name: "Nouvelle discussion", input }, ctx),
+			make.makeWorkspace({ kind: SessionWorkspace.name, name: t("newDiscussion"), input }, ctx),
 		);
 		if (result.kind !== "done" || active.current !== proposal.chip) return;
 		const { workspace } = result.value;
@@ -93,8 +96,8 @@ export function useDiscussion({ session, conversation }: Source) {
 			chips.push({
 				kind: "quote",
 				id: `quote:context:${crypto.randomUUID()}`,
-				label: "Contexte de la discussion",
-				text: `Échanges autour de l’extrait (contexte uniquement) :\n${proposal.context}`,
+				label: t("contextLabel"),
+				text: `${t("context")}\n${proposal.context}`,
 			});
 		pending.set(workspace, chips);
 		window.setTimeout(() => pending.delete(workspace), 60000);
@@ -103,8 +106,8 @@ export function useDiscussion({ session, conversation }: Source) {
 	}
 	const sheet = proposal && (
 		<RowSheet
-			title="Nouvelle discussion"
-			line={`Privée · ${place?.data.info.name || "Global"}`}
+			title={t("newDiscussion")}
+			line={t("destination", place?.data.info.name || "Global")}
 			Icon={ChatBubbleIcon}
 			onClose={() => {
 				active.current = undefined;
@@ -118,8 +121,8 @@ export function useDiscussion({ session, conversation }: Source) {
 					{proposal.context && (
 						<RowList>
 							<CheckRow
-								label="Inclure le contexte"
-								description="Jusqu’à 6 messages, réponse citée comprise"
+								label={t("include")}
+								description={t("contextLimit")}
 								checked={include}
 								disabled={action.pending}
 								onChange={setInclude}
@@ -132,10 +135,10 @@ export function useDiscussion({ session, conversation }: Source) {
 							{proposal.context}
 						</div>
 					)}
-					<ErrorLine text={make ? action.error : "Impossible de créer une discussion ici."} />
+					<ErrorLine text={make ? action.error : t("unavailable")} />
 					<Stack direction="row" align="center" gap="auto">
 						<Button type="button" hierarchy="tertiary" disabled={action.pending} onClick={close}>
-							Annuler
+							{t("cancel")}
 						</Button>
 						<Button
 							type="button"
@@ -144,7 +147,7 @@ export function useDiscussion({ session, conversation }: Source) {
 							onClick={() => create(close)}
 							data-quote-create=""
 						>
-							Ouvrir le brouillon
+							{t("openDraft")}
 						</Button>
 					</Stack>
 				</Stack>

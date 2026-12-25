@@ -26,8 +26,8 @@ import {
 	stepTitle,
 	thinkingLevels,
 } from "./editor-fields.tsx";
-
 import { groupIndices, parameters, validate, validateParams } from "./engine.ts";
+import { english, type Text, useText } from "./language.ts";
 import type { Block, Draft, Flow, Params, Project, Step } from "./model.ts";
 import { Plan } from "./plan.tsx";
 import { planSource } from "./plan-source.ts";
@@ -36,26 +36,30 @@ import { useTimeline } from "./timeline.ts";
 
 export { draft, stepTitle } from "./editor-fields.tsx";
 
-const presets = [
-	{ cron: "0 9 * * 1-5", label: "Lun. au ven. à 9 h" },
-	{ cron: "0 9 * * *", label: "Tous les jours à 9 h" },
-	{ cron: "0 9 * * 1", label: "Le lundi à 9 h" },
-	{ cron: "0 * * * *", label: "Toutes les heures" },
+const presets = (t: Text) => [
+	{ cron: "0 9 * * 1-5", label: t("Weekdays at 9 AM", "Lun. au ven. à 9 h") },
+	{ cron: "0 9 * * *", label: t("Daily at 9 AM", "Tous les jours à 9 h") },
+	{ cron: "0 9 * * 1", label: t("Mondays at 9 AM", "Le lundi à 9 h") },
+	{ cron: "0 * * * *", label: t("Hourly", "Toutes les heures") },
 ];
 
-export function frequency(cron: string) {
-	return presets.find((p) => p.cron === cron)?.label ?? cron;
+export function frequency(cron: string, t: Text = english) {
+	return presets(t).find((p) => p.cron === cron)?.label ?? cron;
 }
 
-export function agentSummary(flow: Flow, index: number) {
+export function agentSummary(flow: Flow, index: number, t: Text = english) {
 	if (!flow.mastra) return "";
 	const item = flow.steps[index];
 	const group = groupIndices(flow, index);
-	const thinking = thinkingLevels.find((level) => level.value === item.thinking);
+	const thinking = thinkingLevels(t).find((level) => level.value === item.thinking);
 	return [
-		group.length > 1 && `En parallèle · étapes ${group[0] + 1} à ${group.at(-1)! + 1}`,
+		group.length > 1 &&
+			t(
+				`In parallel · steps ${group[0] + 1} to ${group.at(-1)! + 1}`,
+				`En parallèle · étapes ${group[0] + 1} à ${group.at(-1)! + 1}`,
+			),
 		item.model,
-		thinking && `Réflexion : ${thinking.label.toLowerCase()}`,
+		thinking && t(`Thinking: ${thinking.label.toLowerCase()}`, `Réflexion : ${thinking.label.toLowerCase()}`),
 	]
 		.filter(Boolean)
 		.join(" · ");
@@ -70,26 +74,35 @@ function Instructions({
 	number?: number;
 	change: (patch: Partial<Step>) => void;
 }) {
+	const t = useText();
 	return (
 		<Field.Root>
-			<Field.Label>{number ? `Consigne de l’étape ${number}` : "Que doit faire Pi ?"}</Field.Label>
+			<Field.Label>
+				{number
+					? t(`Instructions for step ${number}`, `Consigne de l’étape ${number}`)
+					: t("What should Pi do?", "Que doit faire Pi ?")}
+			</Field.Label>
 			<TextArea
 				value={item.prompt}
 				onValueChange={(prompt) => change({ prompt })}
 				rows={3}
 				maxLength={16000}
-				placeholder="Par exemple : résume les derniers changements de ce projet."
+				placeholder={t(
+					"For example: Summarize the latest changes to this project.",
+					"Par exemple : résume les derniers changements de ce projet.",
+				)}
 			/>
 		</Field.Root>
 	);
 }
 function Advanced({ flow, index, change }: { flow: Flow; index: number; change: (patch: Partial<Step>) => void }) {
+	const t = useText();
 	const item = flow.steps[index];
 	if (flow.mastra) {
 		const model = item.model?.trim() || flow.model.trim();
 		return (
 			<details className={s.disclosure}>
-				<summary>Options de l’étape</summary>
+				<summary>{t("Step options", "Options de l’étape")}</summary>
 				<div className={s.stack}>
 					<Models
 						project={flow.project}
@@ -99,14 +112,26 @@ function Advanced({ flow, index, change }: { flow: Flow; index: number; change: 
 						change={(model) => change({ model })}
 					/>
 					<Picker
-						label={`Réflexion de l’étape ${index + 1}`}
+						label={t(`Thinking for step ${index + 1}`, `Réflexion de l’étape ${index + 1}`)}
 						items={[
-							{ value: "default", label: model ? "Par défaut (moyenne)" : "Par défaut du projet" },
-							...thinkingLevels,
+							{
+								value: "default",
+								label: model
+									? t("Default (medium)", "Par défaut (moyenne)")
+									: t("Project default", "Par défaut du projet"),
+							},
+							...thinkingLevels(t),
 						]}
 						value={item.thinking || "default"}
 						change={(value) => change({ thinking: value === "default" ? "" : value })}
-						hint={model ? undefined : "Pour régler la réflexion, choisissez un modèle ici ou pour le workflow."}
+						hint={
+							model
+								? undefined
+								: t(
+										"To adjust thinking, choose a model here or for the workflow.",
+										"Pour régler la réflexion, choisissez un modèle ici ou pour le workflow.",
+									)
+						}
 					/>
 				</div>
 			</details>
@@ -114,7 +139,7 @@ function Advanced({ flow, index, change }: { flow: Flow; index: number; change: 
 	}
 	return (
 		<details className={s.disclosure}>
-			<summary>Options de l’étape</summary>
+			<summary>{t("Step options", "Options de l’étape")}</summary>
 			<div className={s.stack}>
 				{(index > 0 || item.condition) && (
 					<TextField
@@ -124,15 +149,18 @@ function Advanced({ flow, index, change }: { flow: Flow; index: number; change: 
 						max={1000}
 						hint={
 							index
-								? "Exécuter si la réponse précédente contient ce texte."
-								: "Déplacez cette étape ou effacez sa condition."
+								? t(
+										"Run if the previous reply contains this text.",
+										"Exécuter si la réponse précédente contient ce texte.",
+									)
+								: t("Move this step or clear its condition.", "Déplacez cette étape ou effacez sa condition.")
 						}
 					/>
 				)}
 				<div className={s.row}>
-					Relances sur échec
+					{t("Retries on failure", "Relances sur échec")}
 					<SegmentedControl.Root
-						aria-label={`Relances de l’étape ${index + 1}`}
+						aria-label={t(`Retries for step ${index + 1}`, `Relances de l’étape ${index + 1}`)}
 						density="compact"
 						value={[String(item.retries)]}
 						onValueChange={([next]) => {
@@ -147,8 +175,13 @@ function Advanced({ flow, index, change }: { flow: Flow; index: number; change: 
 					</SegmentedControl.Root>
 				</div>
 				<div className={s.muted}>
-					Les étapes partagent la même conversation. Pour citer la réponse précédente, insérez {"{{previous}}"}.
-					Utilisez {"{{sujet}}"} pour demander un sujet au lancement.
+					{t(
+						"Steps share the same conversation. To include the previous reply, insert",
+						"Les étapes partagent la même conversation. Pour citer la réponse précédente, insérez",
+					)}{" "}
+					{"{{previous}}"}
+					{t(". Use", ". Utilisez")} {t("{{topic}}", "{{sujet}}")}{" "}
+					{t("to ask for a topic at launch.", "pour demander un sujet au lancement.")}
 				</div>
 			</div>
 		</details>
@@ -156,8 +189,9 @@ function Advanced({ flow, index, change }: { flow: Flow; index: number; change: 
 }
 
 function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merge?: string) => void }) {
+	const t = useText();
 	const items = flow.steps;
-	const titles = items.map(stepTitle);
+	const titles = items.map((item) => stepTitle(item, t));
 	const canvas = useRef<HTMLDivElement>(null);
 	const nextKey = useRef(Math.max(...items.map((item) => item.key)) + 1);
 	const [open, setOpen] = useState<number | undefined>(() => items.find((i) => !i.prompt)?.key);
@@ -168,7 +202,8 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 	function insert(prompt: string) {
 		const replace = items.length === 1 && !items[0].prompt.trim();
 		// This preset needs the group's actual answers: each new Mastra session starts with no chat history.
-		const instruction = flow.mastra && !replace && prompt === actions[3].prompt ? `${prompt}\n{{previous}}` : prompt;
+		const instruction =
+			flow.mastra && !replace && prompt === actions(t)[3].prompt ? `${prompt}\n{{previous}}` : prompt;
 		const block = replace
 			? { ...items[0], prompt }
 			: { ...step(instruction), key: nextKey.current++, approval: stepByStep(items) };
@@ -182,19 +217,31 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 			if (steps[0].parallel) {
 				setIssue({
 					key,
-					text: `La première étape ne peut pas rejoindre un groupe précédent. Désactivez « En parallèle » à l’étape ${items.findIndex((item) => item.key === steps[0].key) + 1}.`,
+					text: t(
+						`The first step can’t join a previous group. Turn off “In parallel” for step ${items.findIndex((item) => item.key === steps[0].key) + 1}.`,
+						`La première étape ne peut pas rejoindre un groupe précédent. Désactivez « En parallèle » à l’étape ${items.findIndex((item) => item.key === steps[0].key) + 1}.`,
+					),
 				});
 				return;
 			}
 			if (steps.some((item) => item.parallel && item.approval)) {
 				setIssue({
 					key,
-					text: "Retirez d’abord la demande d’accord de cette étape. L’accord se règle sur la première étape du groupe.",
+					text: t(
+						"Remove the approval request from this step first. Set approval on the first step of the group.",
+						"Retirez d’abord la demande d’accord de cette étape. L’accord se règle sur la première étape du groupe.",
+					),
 				});
 				return;
 			}
 			if (steps.some((item, i) => item.parallel && groupIndices({ ...flow, steps }, i).length > 3)) {
-				setIssue({ key, text: "Un groupe accepte trois agents au maximum. Dissociez d’abord une étape." });
+				setIssue({
+					key,
+					text: t(
+						"A group can have up to three agents. Separate a step first.",
+						"Un groupe accepte trois agents au maximum. Dissociez d’abord une étape.",
+					),
+				});
 				return;
 			}
 		}
@@ -209,7 +256,10 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 			if (origin[0] !== target[0] && (origin.length > 1 || target.length > 1)) {
 				setIssue({
 					key: items[from].key,
-					text: "Dissociez d’abord les branches pour déplacer une étape entre deux groupes. Le canevas permet aussi de les relier.",
+					text: t(
+						"Separate the branches before moving a step between groups. You can also connect them on the canvas.",
+						"Dissociez d’abord les branches pour déplacer une étape entre deux groupes. Le canevas permet aussi de les relier.",
+					),
 				});
 				return;
 			}
@@ -218,8 +268,14 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 					key: items[from].key,
 					text:
 						origin[0] === 0
-							? "La première étape ne peut pas rejoindre une étape précédente. Dissociez d’abord cette branche."
-							: "Dissociez d’abord la branche pour déplacer la première étape du groupe.",
+							? t(
+									"The first step can’t join a previous step. Separate this branch first.",
+									"La première étape ne peut pas rejoindre une étape précédente. Dissociez d’abord cette branche.",
+								)
+							: t(
+									"Separate the branch before moving the first step of the group.",
+									"Dissociez d’abord la branche pour déplacer la première étape du groupe.",
+								),
 				});
 				return;
 			}
@@ -236,7 +292,7 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 		<>
 			{flow.mastra && (
 				<Plan
-					source={planSource(flow, titles)}
+					source={planSource(flow, titles, t)}
 					titles={titles}
 					select={(index) => {
 						const item = items[index];
@@ -255,13 +311,14 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 			<div ref={canvas} className={s.canvas} data-grouped={flow.mastra || undefined}>
 				<div className={s.endpoint}>
 					<BoltIcon />
-					Au clic sur « Lancer »
+					{t("When you click Run", "Au clic sur « Lancer »")}
 				</div>
 				{items.map((item, index) => {
 					const n = index + 1;
 					const expanded = item.key === open;
 					const group = flow.mastra ? groupIndices(flow, index) : [index];
-					const summary = agentSummary(flow, index);
+					const summary = agentSummary(flow, index, t);
+					const label = `${titles[index]}${summary ? ` · ${summary}` : ""}`;
 					const previous = item.prompt ? "\n{{previous}}" : "{{previous}}";
 					const change = (patch: Partial<Step>) => {
 						const next = items.map((i) => (i.key === item.key ? { ...i, ...patch } : i));
@@ -281,10 +338,10 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 							<div className={s.nodeTop}>
 								<button
 									type="button"
-									aria-label={`Modifier l’étape ${n}`}
+									aria-label={t(`Edit step ${n}`, `Modifier l’étape ${n}`)}
 									onClick={() => setOpen(expanded ? undefined : item.key)}
 									className={s.ordinal}
-									title="Glisser pour déplacer"
+									title={t("Drag to move", "Glisser pour déplacer")}
 									draggable
 									onDragStart={(e) => {
 										e.dataTransfer.effectAllowed = "move";
@@ -312,20 +369,22 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 									}}
 									type="button"
 									aria-expanded={expanded}
-									aria-label={`Étape ${n} : ${stepTitle(item)}${summary ? ` · ${summary}` : ""}`}
+									aria-label={t(`Step ${n}: ${label}`, `Étape ${n} : ${label}`)}
 									onClick={() => setOpen(expanded ? undefined : item.key)}
 								>
 									<span>
-										<strong>{stepTitle(item)}</strong>
+										<strong>{titles[index]}</strong>
 										{item.prompt && <span className={s.excerpt}>{item.prompt}</span>}
 										{summary && <span className={s.agentSummary}>{summary}</span>}
 										{(item.approval || item.condition || !!item.retries) && (
 											<span className={s.warning}>
 												{[
 													item.approval &&
-														(group.length > 1 ? "Votre accord avant le groupe" : "Votre accord"),
+														(group.length > 1
+															? t("Approval before the group", "Votre accord avant le groupe")
+															: t("Your approval", "Votre accord")),
 													item.condition && "Condition",
-													item.retries > 0 && `Relances : ${item.retries}`,
+													item.retries > 0 && t(`Retries: ${item.retries}`, `Relances : ${item.retries}`),
 												]
 													.filter(Boolean)
 													.join(" · ")}
@@ -344,9 +403,9 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 								<div className={s.fields}>
 									{(flow.mastra || item.title !== undefined) && (
 										<TextField
-											label={`Nom de l’étape ${n}`}
+											label={t(`Name of step ${n}`, `Nom de l’étape ${n}`)}
 											value={item.title ?? ""}
-											placeholder={stepTitle(item)}
+											placeholder={titles[index]}
 											max={80}
 											change={(title) => change({ title })}
 										/>
@@ -356,11 +415,14 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 										<div className={s.between}>
 											<div className={s.row}>
 												<Toggle
-													label={`Étape ${n} en parallèle avec l’étape ${index}`}
+													label={t(
+														`Step ${n} in parallel with step ${index}`,
+														`Étape ${n} en parallèle avec l’étape ${index}`,
+													)}
 													checked={!!item.parallel}
 													change={(parallel) => change({ parallel })}
 												/>
-												En parallèle avec l’étape {index}
+												{t("In parallel with step", "En parallèle avec l’étape")} {index}
 											</div>
 											{group[0] > 0 && !/\{\{\s*previous\s*\}\}/u.test(item.prompt) && (
 												<Button
@@ -369,7 +431,7 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 													disabled={item.prompt.length + previous.length > 16000}
 													onClick={() => change({ prompt: item.prompt + previous })}
 												>
-													Ajouter {"{{previous}}"}
+													{t("Add", "Ajouter")} {"{{previous}}"}
 												</Button>
 											)}
 										</div>
@@ -377,40 +439,52 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 									<div className={s.between}>
 										{item.parallel ? (
 											<span className={s.muted}>
-												L’accord pour ce groupe se règle à l’étape {group[0] + 1}.
+												{t(
+													"Set approval for this group at step",
+													"L’accord pour ce groupe se règle à l’étape",
+												)}{" "}
+												{group[0] + 1}.
 											</span>
 										) : (
 											<div className={s.row}>
 												<Toggle
 													label={
 														group.length > 1
-															? `Approbation avant le groupe de l’étape ${n}`
-															: `Approbation avant l’étape ${n}`
+															? t(
+																	`Approval before the group at step ${n}`,
+																	`Approbation avant le groupe de l’étape ${n}`,
+																)
+															: t(`Approval before step ${n}`, `Approbation avant l’étape ${n}`)
 													}
 													checked={item.approval}
 													change={(approval) => change({ approval })}
 												/>
-												{group.length > 1 ? "Demander mon accord avant le groupe" : "Demander mon accord"}
+												{group.length > 1
+													? t(
+															"Ask for my approval before the group",
+															"Demander mon accord avant le groupe",
+														)
+													: t("Ask for my approval", "Demander mon accord")}
 											</div>
 										)}
 										{items.length > 1 && (
 											<div className={s.row}>
 												<IconButton
-													aria-label={`Monter l’étape ${n}`}
+													aria-label={t(`Move step ${n} up`, `Monter l’étape ${n}`)}
 													disabled={index === 0}
 													onClick={() => move(index, index - 1)}
 												>
 													<ArrowUpwardIcon />
 												</IconButton>
 												<IconButton
-													aria-label={`Descendre l’étape ${n}`}
+													aria-label={t(`Move step ${n} down`, `Descendre l’étape ${n}`)}
 													disabled={index === items.length - 1}
 													onClick={() => move(index, index + 1)}
 												>
 													<ArrowDownwardIcon />
 												</IconButton>
 												<IconButton
-													aria-label={`Supprimer l’étape ${n}`}
+													aria-label={t(`Delete step ${n}`, `Supprimer l’étape ${n}`)}
 													semantic="negative"
 													onClick={() =>
 														arrange(
@@ -428,7 +502,7 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 									</div>
 									<Advanced flow={flow} index={index} change={change} />
 									<Button density="compact" hierarchy="secondary" onClick={() => setOpen(undefined)}>
-										Terminé
+										{t("Done", "Terminé")}
 									</Button>
 								</div>
 							)}
@@ -443,24 +517,26 @@ function Sequence({ flow, update }: { flow: Draft; update: (items: Block[], merg
 						disabled={items.length >= 20}
 						onClick={() => setAdd(!add)}
 					>
-						{add ? "Fermer" : "Ajouter une étape"}
+						{add ? t("Close", "Fermer") : t("Add a step", "Ajouter une étape")}
 					</Button>
 				</div>
 				{add && (
 					<div className={s.palette}>
-						{actions.map((a) => (
+						{actions(t).map((a) => (
 							<Button hierarchy="secondary" density="compact" key={a.title} onClick={() => insert(a.prompt)}>
 								{a.title}
 							</Button>
 						))}
 						<Button density="compact" onClick={() => insert("")}>
-							Consigne libre
+							{t("Custom prompt", "Consigne libre")}
 						</Button>
 					</div>
 				)}
 				<div className={s.finish}>
 					<CheckIcon />
-					{flow.mastra ? "Résultats dans l’historique" : "Résultat dans la session"}
+					{flow.mastra
+						? t("Results in history", "Résultats dans l’historique")
+						: t("Result in session", "Résultat dans la session")}
 				</div>
 			</div>
 		</>
@@ -484,6 +560,7 @@ export function Editor({
 	suggested: boolean;
 	close: (ran: boolean) => void;
 }) {
+	const t = useText();
 	const task = useTask();
 	const workflow = mode === "workflow";
 	const [meta, setMeta] = useState<Omit<Draft, "steps">>(() => {
@@ -507,12 +584,21 @@ export function Editor({
 		);
 		if (conflict >= 0) {
 			const reset = form.steps[conflict].parallel
-				? "désactivez « En parallèle »"
-				: "rétablissez le modèle et la réflexion par défaut dans « Options de l’étape »";
+				? t("turn off “In parallel”", "désactivez « En parallèle »")
+				: t(
+						"restore the default model and thinking settings in “Step options”",
+						"rétablissez le modèle et la réflexion par défaut dans « Options de l’étape »",
+					);
 			setModeIssue(
 				mastra
-					? `Étape ${conflict + 1} : retirez les conditions et les relances dans « Options de l’étape » avant d’activer Mastra.`
-					: `Étape ${conflict + 1} : ${reset} avant de désactiver Mastra.`,
+					? t(
+							`Step ${conflict + 1}: remove conditions and retries in “Step options” before enabling Mastra.`,
+							`Étape ${conflict + 1} : retirez les conditions et les relances dans « Options de l’étape » avant d’activer Mastra.`,
+						)
+					: t(
+							`Step ${conflict + 1}: ${reset} before disabling Mastra.`,
+							`Étape ${conflict + 1} : ${reset} avant de désactiver Mastra.`,
+						),
 			);
 			return;
 		}
@@ -522,7 +608,11 @@ export function Editor({
 	}
 	const project = projects.find((p) => p.id === form.project)?.id ?? "";
 	const names = parameters(form);
-	const autoName = form.steps[0].prompt.trim() ? stepTitle(form.steps[0]) : workflow ? "Mon workflow" : "Ma routine";
+	const autoName = form.steps[0].prompt.trim()
+		? stepTitle(form.steps[0], t)
+		: workflow
+			? t("My workflow", "Mon workflow")
+			: t("My routine", "Ma routine");
 	const title = form.name.trim() || autoName;
 	const [reset, setReset] = useState(false);
 	const [planned, setPlanned] = useState(!!initial.cron);
@@ -530,11 +620,11 @@ export function Editor({
 		workflow &&
 		!initial.id &&
 		!suggested &&
-		form.name === "Revue de code" &&
+		form.name === t("Code review", "Revue de code") &&
 		form.steps.length === 2 &&
 		form.steps.every(
 			(item, i) =>
-				item.prompt === actions[i * 2].prompt &&
+				item.prompt === actions(t)[i * 2].prompt &&
 				!item.approval &&
 				!item.condition &&
 				!item.retries &&
@@ -567,13 +657,13 @@ export function Editor({
 				...(thinking ? { thinking } : {}),
 			})),
 		};
-		if (planned && !flow.cron) throw new Error("Choisissez une fréquence.");
-		validate(flow);
+		if (planned && !flow.cron) throw new Error(t("Choose a frequency.", "Choisissez une fréquence."));
+		validate(flow, t);
 		if (run) {
 			const params = Object.fromEntries(
 				names.map((name) => [name, Object.hasOwn(values, name) ? values[name] : ""]),
 			);
-			validateParams(flow, params);
+			validateParams(flow, params, t);
 			await act({ kind: "saveRun", flow, params });
 		} else await act({ kind: "save", flow });
 		close(run);
@@ -594,17 +684,19 @@ export function Editor({
 					value={Object.hasOwn(values, name) ? values[name] : ""}
 					change={(v) => setValues({ ...values, [name]: v })}
 					max={4000}
-					placeholder="À préciser pour lancer"
+					placeholder={t("Required to run", "À préciser pour lancer")}
 				/>
 			))}
-			<div className={s.muted}>Ces valeurs seront visibles dans votre historique.</div>
+			<div className={s.muted}>
+				{t("These values will appear in your history.", "Ces valeurs seront visibles dans votre historique.")}
+			</div>
 		</div>
 	);
 	const options = (
 		<div className={s.stack}>
 			<div className={s.columns}>
 				<TextField
-					label="Nom"
+					label={t("Name", "Nom")}
 					value={form.name}
 					change={(name) => patch({ name })}
 					placeholder={autoName}
@@ -614,23 +706,28 @@ export function Editor({
 			</div>
 			<div className={s.row}>
 				<Toggle
-					label="Planifier"
+					label={t("Schedule", "Planifier")}
 					checked={planned}
 					change={(checked) => {
 						setPlanned(checked);
-						patch({ cron: form.cron || presets[0].cron, enabled: checked });
+						patch({ cron: form.cron || presets(t)[0].cron, enabled: checked });
 					}}
 				/>
 				<CalendarMonthIcon />
-				Planifier
+				{t("Schedule", "Planifier")}
 			</div>
 			{planned && (
 				<>
 					{names.length > 0 && (
-						<span className={s.warning}>Retirez les paramètres pour activer la planification.</span>
+						<span className={s.warning}>
+							{t(
+								"Remove parameters to enable scheduling.",
+								"Retirez les paramètres pour activer la planification.",
+							)}
+						</span>
 					)}
 					<div className={s.row}>
-						{presets.map(({ cron, label }) => (
+						{presets(t).map(({ cron, label }) => (
 							<Button
 								key={cron}
 								density="compact"
@@ -643,9 +740,14 @@ export function Editor({
 						))}
 					</div>
 					<div className={s.columns}>
-						<TextField label="Expression cron" value={form.cron} change={(cron) => patch({ cron })} max={256} />
 						<TextField
-							label="Fuseau horaire IANA"
+							label={t("Cron expression", "Expression cron")}
+							value={form.cron}
+							change={(cron) => patch({ cron })}
+							max={256}
+						/>
+						<TextField
+							label={t("IANA time zone", "Fuseau horaire IANA")}
 							value={form.zone}
 							change={(zone) => patch({ zone })}
 							max={128}
@@ -653,11 +755,11 @@ export function Editor({
 					</div>
 					<div className={s.row}>
 						<Toggle
-							label="Activer la planification"
+							label={t("Enable schedule", "Activer la planification")}
 							checked={form.enabled}
 							change={(enabled) => patch({ enabled })}
 						/>
-						Planification active
+						{t("Schedule active", "Planification active")}
 					</div>
 				</>
 			)}
@@ -694,9 +796,14 @@ export function Editor({
 							{title}
 						</Heading>
 						<div className={s.muted}>
-							{suggested ? "Proposition de Pi · " : ""}
-							{workflow ? `${form.steps.length} étape${form.steps.length > 1 ? "s" : ""} · ` : ""}
-							{planned && form.enabled ? frequency(form.cron) : "Lancement manuel"}
+							{suggested ? t("Suggested by Pi · ", "Proposition de Pi · ") : ""}
+							{workflow
+								? t(
+										`${form.steps.length} step${form.steps.length > 1 ? "s" : ""} · `,
+										`${form.steps.length} étape${form.steps.length > 1 ? "s" : ""} · `,
+									)
+								: ""}
+							{planned && form.enabled ? frequency(form.cron, t) : t("Manual start", "Lancement manuel")}
 						</div>
 					</div>
 				</div>
@@ -707,7 +814,7 @@ export function Editor({
 					{form.steps.slice(1).some((item) => !item.parallel) && (
 						<div className={s.row}>
 							<Toggle
-								label="Avancer pas à pas"
+								label={t("Step by step", "Avancer pas à pas")}
 								checked={stepByStep(form.steps)}
 								change={(checked) =>
 									patch({
@@ -717,12 +824,16 @@ export function Editor({
 									})
 								}
 							/>
-							Avancer pas à pas
+							{t("Step by step", "Avancer pas à pas")}
 						</div>
 					)}
 					<div className={s.row}>
-						<Toggle label="Utiliser Mastra" checked={!!form.mastra} change={(on) => switchEngine(on)} />
-						Utiliser Mastra
+						<Toggle
+							label={t("Use Mastra", "Utiliser Mastra")}
+							checked={!!form.mastra}
+							change={(on) => switchEngine(on)}
+						/>
+						{t("Use Mastra", "Utiliser Mastra")}
 					</div>
 					<Button
 						hierarchy="secondary"
@@ -731,7 +842,7 @@ export function Editor({
 						disabled={task.busy}
 						onClick={() => switchEngine(true, true)}
 					>
-						{form.mastra ? "Canevas" : "Activer le canevas Mastra"}
+						{form.mastra ? t("Canvas", "Canevas") : t("Enable Mastra canvas", "Activer le canevas Mastra")}
 					</Button>
 					{starter && (
 						<Button
@@ -742,7 +853,7 @@ export function Editor({
 								patch({ name: "", steps: [{ ...step(), key: 0 }] });
 							}}
 						>
-							Partir de zéro
+							{t("Start from scratch", "Partir de zéro")}
 						</Button>
 					)}
 				</div>
@@ -754,9 +865,14 @@ export function Editor({
 			)}
 			{form.mastra && (
 				<div className={s.muted}>
-					Chaque étape ouvre sa propre session sur les mêmes fichiers. Jusqu’à trois agents peuvent travailler en
-					parallèle. La suite attend toutes leurs réponses. Utilisez {"{{previous}}"} pour recevoir les réponses du
-					groupe précédent et {"{{sujet}}"} pour demander un sujet au lancement.
+					{t(
+						"Each step opens its own session on the same files. Up to three agents can work in parallel. The next group waits for all their replies. Use",
+						"Chaque étape ouvre sa propre session sur les mêmes fichiers. Jusqu’à trois agents peuvent travailler en parallèle. La suite attend toutes leurs réponses. Utilisez",
+					)}{" "}
+					{"{{previous}}"}{" "}
+					{t("for replies from the previous group and", "pour recevoir les réponses du groupe précédent et")}{" "}
+					{t("{{topic}}", "{{sujet}}")}{" "}
+					{t("to ask for a topic at launch.", "pour demander un sujet au lancement.")}
 				</div>
 			)}
 			{workflow ? (
@@ -775,7 +891,7 @@ export function Editor({
 						change={(updates) => patch({ steps: [{ ...form.steps[0], ...updates }] })}
 					/>
 					<div className={s.row}>
-						{[actions[4], actions[0], actions[1]].map((a) => (
+						{[actions(t)[4], actions(t)[0], actions(t)[1]].map((a) => (
 							<Button
 								key={a.title}
 								hierarchy="secondary"
@@ -790,27 +906,29 @@ export function Editor({
 			)}
 			{inputs}
 			<details className={s.disclosure}>
-				<summary>Nom, modèle et planification</summary>
+				<summary>{t("Name, model and schedule", "Nom, modèle et planification")}</summary>
 				{options}
 			</details>
 			<div className={s.footer}>
 				{missingModel >= 0 && (
 					<div role="alert" className={s.warning}>
-						Étape {missingModel + 1} : choisissez un modèle pour l’étape ou le workflow, ou rétablissez la
-						réflexion par défaut.
+						{t(
+							`Step ${missingModel + 1}: choose a model for the step or workflow, or restore the default thinking level.`,
+							`Étape ${missingModel + 1} : choisissez un modèle pour l’étape ou le workflow, ou rétablissez la réflexion par défaut.`,
+						)}
 					</div>
 				)}
 				<ErrorLine text={task.error} />
 				<div className={s.between}>
 					<span className={s.muted}>
 						{planned && form.enabled
-							? "Enregistre aussi la planification."
-							: "Le lancement enregistre automatiquement."}
+							? t("Also saves the schedule.", "Enregistre aussi la planification.")
+							: t("Running saves automatically.", "Le lancement enregistre automatiquement.")}
 					</span>
 					<div className={s.row}>
 						{canClose && (
 							<Button hierarchy="tertiary" density="compact" disabled={task.busy} onClick={() => close(false)}>
-								Annuler
+								{t("Cancel", "Annuler")}
 							</Button>
 						)}
 						<Button
@@ -818,7 +936,7 @@ export function Editor({
 							disabled={!ready || task.busy}
 							onClick={() => void task.perform(() => submit(false))}
 						>
-							Enregistrer
+							{t("Save", "Enregistrer")}
 						</Button>
 						<Button
 							disabled={!ready}
@@ -826,7 +944,7 @@ export function Editor({
 							iconStart={<BoltIcon />}
 							onClick={() => void task.perform(() => submit(true))}
 						>
-							Lancer
+							{t("Run", "Lancer")}
 						</Button>
 					</div>
 				</div>

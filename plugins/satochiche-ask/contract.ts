@@ -5,7 +5,7 @@ import { askPlugin } from "./plugin.ts";
 export { messages } from "./messages.ts";
 
 export const SWITCHES = ["ask", "read"] as const;
-export const SEED = "Choix interactifs";
+export const SEED = "Interactive choices";
 export const Tools = askPlugin.thing("tools", toolSwitches(SWITCHES, SEED));
 
 // Only self-contained raster previews: opening a question must not contact a third party.
@@ -58,7 +58,8 @@ export const ChoiceRequest = askPlugin.request("choice", {
 	workerRaise: true,
 	answeredBy: { atLeast: editor },
 	describe: ({ question }) => question,
-	waiting: "En attente d’une réponse",
+	// Roam recognizes this default and localizes the status in the request card.
+	waiting: "Waiting for an answer",
 	validateAnswer: (_, { text }) => {
 		if (!text.trim()) throw invalid("args", "A response cannot be blank.");
 	},

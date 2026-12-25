@@ -1,3 +1,3 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
 
-export const flintPlugin = plugin("hermes.flint");
+export const flintPlugin = plugin("satochiche.flint");

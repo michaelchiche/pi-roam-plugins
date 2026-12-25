@@ -8,7 +8,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, SessionActivity);
 });
 
-// Like hermes.tabtitle, ignore routes that keep a session in the path but don't show it.
+// Like satochiche.tabtitle, ignore routes that keep a session in the path but don't show it.
 const otherScreens = new Set(["~new", "~settings", "~inbox"]);
 const ACTIVITY = ["activity"] as const;
 

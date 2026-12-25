@@ -1,30 +1,38 @@
 import type { Static } from "@earendil-works/pi-roam/v1";
 import type { RequestFormProps } from "@earendil-works/pi-roam/v1/web";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import styles from "./ask-form.module.css";
 import { Comparison } from "./comparison.tsx";
 import type { ChoiceAnswer, ChoiceInput } from "./contract.ts";
 import { Gallery } from "./gallery.tsx";
+import { messages } from "./messages.ts";
 
 export type AskProps = RequestFormProps<Static<typeof ChoiceInput>, Static<typeof ChoiceAnswer>>;
 
 type Editor = { label?: string; note: string };
 
 // A request for alternatives replaces, rather than augments, any checked or typed answer.
-function compose(editor: Editor | undefined, selected: string[], free: string): Static<typeof ChoiceAnswer> {
+function compose(
+	t: ReturnType<typeof messages.in>,
+	editor: Editor | undefined,
+	selected: string[],
+	free: string,
+): Static<typeof ChoiceAnswer> {
 	if (!editor) return { text: [...selected, free.trim()].filter(Boolean).join("\n") };
 	const note = editor.note.trim();
-	if (editor.label) return { text: note ? `${editor.label}\nPrécision : ${note}` : "" };
-	return { text: ["Propose-moi autre chose.", note].filter(Boolean).join("\n"), alternatives: true };
+	if (editor.label) return { text: note ? t("qualified", editor.label, note) : "" };
+	return { text: [t("suggestReply"), note].filter(Boolean).join("\n"), alternatives: true };
 }
 
 type Option = AskProps["input"]["options"][number];
 
 // Keep inspection separate from the one-click vote, including for keyboard users.
 function Preview({ image, label, open }: { image: NonNullable<Option["image"]>; label: string; open: () => void }) {
+	const { t } = useMessages(messages);
 	const [broken, setBroken] = useState(false);
-	if (broken) return <p className={styles.unavailable}>Aperçu indisponible : {image.alt}</p>;
-	const action = `Agrandir l’aperçu : ${label}`;
+	if (broken) return <p className={styles.unavailable}>{t("unavailable", image.alt)}</p>;
+	const action = t("preview", label);
 	return (
 		<button
 			type="button"
@@ -66,6 +74,7 @@ export function AskForm({
 	answer,
 	decline,
 }: AskProps) {
+	const { t } = useMessages(messages);
 	const field = useId();
 	const [editor, setEditor] = useState<Editor>();
 	const [viewer, setViewer] = useState<number | "compare">();
@@ -88,7 +97,7 @@ export function AskForm({
 	if (!refreshing && (status !== "open" || !canAnswer))
 		return mine ? (
 			<p className={styles.answer}>
-				Votre réponse : <strong>{mine.text}</strong>
+				{t("reply")} <strong>{mine.text}</strong>
 			</p>
 		) : null;
 
@@ -101,16 +110,16 @@ export function AskForm({
 	const selected = multi
 		? options.filter((option) => chosen.includes(option.label)).map((option) => option.label)
 		: [];
-	const reply = compose(editor, selected, free);
+	const reply = compose(t, editor, selected, free);
 	const placeholder = editor
 		? editor.label
-			? "Votre précision…"
-			: "Motif (facultatif)"
+			? t("notePlaceholder")
+			: t("reason")
 		: selected.length
-			? "Ajouter une précision…"
+			? t("addNotePlaceholder")
 			: options.length
-				? "Autre option…"
-				: "Votre réponse…";
+				? t("otherPlaceholder")
+				: t("replyPlaceholder");
 
 	return (
 		<>
@@ -125,13 +134,7 @@ export function AskForm({
 				{options.length > 0 && (
 					<fieldset className={styles.options} disabled={busy} hidden={refreshing}>
 						<legend>
-							{illustrated
-								? multi
-									? "Cliquez sur une image pour l’agrandir. Cochez vos choix."
-									: "Image : agrandir. Choix : envoyer. Bulle : préciser."
-								: multi
-									? "Sélectionnez une ou plusieurs options"
-									: "Un clic envoie le choix. La bulle ajoute une précision."}
+							{illustrated ? (multi ? t("multiImages") : t("singleImages")) : multi ? t("multi") : t("single")}
 						</legend>
 						<div className={illustrated ? styles.gallery : undefined}>
 							{options.map(({ label, description, image, recommendation }) => {
@@ -139,7 +142,7 @@ export function AskForm({
 									<span className={styles.words} key={label}>
 										<strong className={styles.title}>
 											{label}
-											{recommendation && <span className={styles.badge}>Mon conseil</span>}
+											{recommendation && <span className={styles.badge}>{t("recommended")}</span>}
 										</strong>
 										{description && <span>{description}</span>}
 										{recommendation && <span>{recommendation}</span>}
@@ -175,8 +178,8 @@ export function AskForm({
 										<button
 											type="button"
 											className={styles.comment}
-											title="Ajouter une précision"
-											aria-label={`Préciser mon choix : ${label}`}
+											title={t("addNote")}
+											aria-label={t("noteAction", label)}
 											aria-expanded={editor?.label === label}
 											disabled={busy || (editing && editor.label !== label)}
 											onClick={(event) => (editor ? cancel() : edit(event.currentTarget, label))}
@@ -194,7 +197,7 @@ export function AskForm({
 											>
 												<path d="M5 3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H9l-5 3v-3a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3Z M7 9h6M10 6v6" />
 											</svg>
-											<span>Préciser</span>
+											<span>{t("shortNote")}</span>
 										</button>
 									</div>
 								);
@@ -220,7 +223,7 @@ export function AskForm({
 								aria-haspopup="dialog"
 								onClick={() => setViewer("compare")}
 							>
-								Comparer les images
+								{t("compare")}
 							</button>
 						)}
 					</fieldset>
@@ -230,21 +233,21 @@ export function AskForm({
 						<label htmlFor={field}>
 							{editor.label ? (
 								<>
-									Préciser : <strong>{editor.label}</strong>
+									{t("noteFor")} <strong>{editor.label}</strong>
 								</>
 							) : (
-								"Demander une autre piste"
+								t("alternativesTitle")
 							)}
 						</label>
 						<button className={styles.decline} type="button" disabled={busy} onClick={cancel}>
-							Annuler
+							{t("cancel")}
 						</button>
 					</div>
 				)}
 				<div className={styles.row}>
 					{(!editor || refreshing) && (
 						<label className={styles.sr} htmlFor={field}>
-							{selected.length ? "Ajouter une précision" : options.length ? "Autre option" : "Votre réponse"}
+							{selected.length ? t("addNote") : options.length ? t("other") : t("yourReply")}
 						</label>
 					)}
 					<input
@@ -271,12 +274,12 @@ export function AskForm({
 						}
 					/>
 					<button className={styles.submit} type="submit" disabled={busy || !reply.text}>
-						{pending ? "Envoi…" : editor && !editor.label ? "Demander" : multi ? "Valider" : "Envoyer"}
+						{pending ? t("sending") : editor && !editor.label ? t("request") : multi ? t("confirm") : t("send")}
 					</button>
 				</div>
 				{failed && !refreshing && (
 					<p className={styles.error} role="alert">
-						La réponse n’a pas été envoyée. Réessayez.
+						{t("failed")}
 					</p>
 				)}
 				<div className={styles.actions} hidden={editing}>
@@ -287,7 +290,7 @@ export function AskForm({
 							disabled={busy}
 							onClick={(event) => edit(event.currentTarget)}
 						>
-							Propose-moi autre chose
+							{t("suggest")}
 						</button>
 					)}
 					<button
@@ -298,7 +301,7 @@ export function AskForm({
 							if (!busy) void decline();
 						}}
 					>
-						Décliner
+						{t("decline")}
 					</button>
 				</div>
 			</form>

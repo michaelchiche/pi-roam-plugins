@@ -342,7 +342,8 @@ describe("contrôles du worker", () => {
 		await f.run(1);
 		const result = await f.refresh();
 		assert.equal(result.ok, false);
-		assert.match(result.message, /modèle choisi/i);
+		assert.match(result.message, /selected model/i);
+		assert.equal(result.localized?.key, "chosenUnavailable");
 		assert.equal(f.calls.length, 0);
 	});
 

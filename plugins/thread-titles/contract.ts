@@ -3,9 +3,11 @@ import {
 	bool,
 	int,
 	lit,
+	MessageSchema,
 	method,
 	nul,
 	obj,
+	opt,
 	Server,
 	Session,
 	SessionId,
@@ -113,15 +115,19 @@ export const TurnSchema = obj({
 	text: str(),
 });
 
+/** Keep a plain English fallback for non-UI callers and provider errors. */
+export const CheckResultSchema = obj({ ok: bool(), message: str(), localized: opt(MessageSchema) });
+export type CheckResult = Static<typeof CheckResultSchema>;
+
 /** Propositions et commandes du titre, servies sur le worker de la session. */
 export const ThreadTitles = threadTitlesPlugin.remote("titles", {
-	version: 4,
+	version: 5,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: { current: TitleStateSchema },
 	methods: {
-		refresh: method(obj({}), obj({ ok: bool(), message: str() })),
+		refresh: method(obj({}), CheckResultSchema),
 		accept: method(obj({}), obj({ ok: bool(), name: str() })),
 		dismiss: method(obj({}), nul()),
 		clearNotice: method(obj({}), nul()),

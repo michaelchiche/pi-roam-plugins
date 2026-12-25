@@ -1,5 +1,5 @@
 {
-	"name": "hermes-d2",
+	"name": "satochiche-d2",
 	"version": "0.1.0",
 	"license": "MIT",
 	"type": "module",
@@ -28,6 +28,6 @@
 	"private": true,
 	"dependencies": {
 		"@kurkle/color": "0.6.6",
-		"hermes-visualizations": "file:../visualizations"
+		"satochiche-visualizations": "file:../visualizations"
 	}
 }

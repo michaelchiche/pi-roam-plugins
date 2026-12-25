@@ -1,23 +1,24 @@
-import { bool, lit, method, nul, obj, opt, Server, str, union } from "@earendil-works/pi-roam/v1";
+import { bool, lit, MessageSchema, method, nul, obj, oneOf, opt, Server, str, union } from "@earendil-works/pi-roam/v1";
 import { figmaPlugin } from "./plugin.ts";
 
 export const LoginStatus = union([lit("signedOut"), lit("pending"), lit("signedIn")]);
 
 export const LoginResultSchema = obj({ ok: bool(), error: str() });
+const StartArgs = obj({ clientName: opt(str()), language: opt(oneOf("en", "fr")) });
 export const StartResultSchema = obj({ authorizationUrl: str() });
 export const StatusResultSchema = obj({ signedIn: bool(), status: str(), error: str() });
 
 /** Contrat local (processus serveur uniquement, jamais exposé aux pages ni aux workers). */
 export const FigmaBackend = figmaPlugin.local("backend", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		signedIn: bool(),
 		status: LoginStatus,
 		authorizationUrl: str(),
-		error: str(),
+		error: union([MessageSchema, nul()]),
 		clientName: str(),
-		startLogin: method(obj({ clientName: opt(str()) }), StartResultSchema),
+		startLogin: method(StartArgs, StartResultSchema),
 		completeLogin: method(obj({ redirectUrl: str() }), LoginResultSchema),
 		logout: method(obj({}), nul()),
 		bearerToken: method(obj({}), union([str(), nul()])),
@@ -28,7 +29,7 @@ export const FigmaBackend = figmaPlugin.local("backend", {
 
 /** Contrat distant pour les réglages des propriétaires. Ne transporte jamais de jeton. */
 export const FigmaAuth = figmaPlugin.remote("auth", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -36,11 +37,11 @@ export const FigmaAuth = figmaPlugin.remote("auth", {
 		signedIn: bool(),
 		status: LoginStatus,
 		authorizationUrl: str(),
-		error: str(),
+		error: union([MessageSchema, nul()]),
 		clientName: str(),
 	},
 	methods: {
-		start: method(obj({ clientName: opt(str()) }), StartResultSchema),
+		start: method(StartArgs, StartResultSchema),
 		complete: method(obj({ redirectUrl: str() }), LoginResultSchema),
 		logout: method(obj({}), nul()),
 		statusNow: method(obj({}), StatusResultSchema),

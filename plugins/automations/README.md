@@ -1,6 +1,35 @@
 # Automations
 
-Planifier des routines et piloter des workflows séquentiels ou parallèles dans des sessions Pi Roam. Application en français, bibliothèque personnelle réservée aux propriétaires de l’instance.
+Schedule recurring tasks or run a sequence of prompts in private Pi Roam sessions. Each instance owner has a separate library. The interface and starter prompts follow the Pi Roam language (French for `fr` and regional French locales, English otherwise). Your own prompts, titles, parameter names and replies are not translated.
+
+## Try a code review
+
+1. Open **Automations → Workflows** and select a Coding project. The **Code review** example asks Pi to analyze local changes and suggest tests. Review both prompts first: agents can use project tools, edit files and incur model charges.
+2. Choose **Save** to keep the draft without running it, or **Run** to save and start a private session. Nothing is scheduled by default. **Step by step** asks for approval before each subsequent step. This does not replace tool permissions or approval inside a step.
+3. Open **History** to inspect prompts, approve a step, open a session or cancel a run. Cancelling a sequential run prevents future steps; use **Stop** in the session to interrupt an active agent. **Run again** starts at the beginning using the current saved definition.
+
+For a single prompt, select **Routines**. To build your own workflow, choose **Start from scratch** or **New workflow**. Add ready-made actions or a **Custom prompt**, then click a step to edit it. The two tabs keep separate drafts until you close the page. A draft proposed in chat does not run or schedule anything until an owner reviews and saves it.
+
+## Inputs, schedules and parallel work
+
+- **Inputs.** In a manual prompt, `{{topic}}` asks for a value at launch. `{{previous}}` inserts the last reply, or an empty string at the first step. Sequential steps share one conversation. Under **Step options**, a condition checks for an exact, case-sensitive substring in the last reply. Retries can repeat work; use them only when that is safe.
+- **Schedules.** Open **Name, model and schedule**, enable **Schedule**, then choose a preset or enter a numeric five-field cron expression and IANA time zone. For example, `0 9 * * 1-5` in `Europe/Paris` runs at 9 AM on weekdays. Scheduled prompts cannot require launch parameters. The Pi server must stay running; the browser can close. Missed and overlapping runs are skipped. Pausing a schedule still allows manual runs.
+- **Parallel steps.** **Enable Mastra canvas** switches the draft to one private session per step. Remove conditions and retries first. Click **+** and choose up to three actions in parallel. Each group waits for all replies; only `{{previous}}` passes those replies to the next group. **Simulate** uses fictional replies locally, without models, tools or a server. Real parallel runs require a [separately configured service](docs/mastra.md); routines and sequential workflows do not. Cancelling requests that active agents stop; check their sessions to confirm.
+- **Data.** Agents share the project directory, not isolated copies. Parameters, prompts and results are stored in plain text. Do not include secrets. Each owner can keep 60 automations of up to 20 steps. History retains active runs and the latest 40 completed runs as of each launch. Deleting a definition does not delete sessions or history.
+
+## Drafts from chat
+
+Ask Pi to “prepare a weekly review of changes every Monday at 9 AM in Paris.” The `satochiche__automations__proposal__make` tool accepts a Coding project ID and a list of steps with `prompt` and optional `approval`, `condition` or `retries` fields. The agent can open the returned draft with `pi__things__workspace__open`. People with access to the session can see the proposal. Only the owner can save a copy and enable its schedule. The tool has no access to the owner’s run history.
+
+## Setup and tests
+
+Follow the [catalog instructions](../../README.md#dependencies-and-generated-assets) to prepare the local D2 assets. Run `npm run check`, `npm test` and `npm run test:page` in this folder. To test the canvas and draft on desktop and mobile, set `CHROMIUM_BIN` to a Chromium executable and run `npm run test:browser`. These tests use disposable Pi instances, not your active server. Testing a real service transition requires a [separate test environment](docs/mastra.md).
+
+---
+
+## Guide français
+
+Planifier des routines et piloter des workflows séquentiels ou parallèles dans des sessions Pi Roam. L’interface et les exemples suivent la langue de Pi Roam (français ou anglais par défaut). La bibliothèque personnelle est réservée aux propriétaires de l’instance.
 
 ## Démarrer
 
@@ -50,7 +79,7 @@ Le serveur Pi doit tourner, pas le navigateur. Les minutes manquées et les déc
 
 ## Depuis le chat
 
-Demander par exemple « Prépare une routine de bilan des changements chaque lundi à 9 h à Paris ». L’outil `hermes__automations__proposal__make` crée un brouillon dans la session courante, à afficher avec `pi__things__workspace__open`. Fournir l’ID du projet Coding et un tableau `steps` d’objets avec `prompt` et éventuellement `approval`, `condition`, `retries`. Un brouillon est visible selon les droits de la session ; il n’est pas une tâche active. Le propriétaire vérifie la proposition, choisit d’activer ou non le planning et enregistre sa copie. L’outil ne donne ni l’historique ni les droits d’exécution du propriétaire à l’agent.
+Demander par exemple « Prépare une routine de bilan des changements chaque lundi à 9 h à Paris ». L’outil `satochiche__automations__proposal__make` crée un brouillon dans la session courante, à afficher avec `pi__things__workspace__open`. Fournir l’ID du projet Coding et un tableau `steps` d’objets avec `prompt` et éventuellement `approval`, `condition`, `retries`. Un brouillon est visible selon les droits de la session ; il n’est pas une tâche active. Le propriétaire vérifie la proposition, choisit d’activer ou non le planning et enregistre sa copie. L’outil ne donne ni l’historique ni les droits d’exécution du propriétaire à l’agent.
 
 ## Données et limites
 

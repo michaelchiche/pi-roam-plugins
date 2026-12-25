@@ -1,8 +1,8 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "hermes.d2",
+	"name": "satochiche.d2",
 	"version": "0.1.0",
-	"title": "Diagrammes D2",
-	"description": "Affiche les diagrammes D2 dans les réponses avec zoom et correction du contraste.",
-	"requires": ["hermes.visualizations"]
+	"title": "D2 diagrams",
+	"description": "View D2 diagrams in replies, zoom in and adjust contrast.",
+	"requires": ["satochiche.visualizations"]
 }

@@ -1,7 +1,9 @@
 import { Button } from "@earendil-works/elanor-react";
 import type { RolePlaceRow, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useCallback, useEffect, useState } from "react";
+import { messages } from "./messages.ts";
 import type { Group } from "./results.ts";
 import styles from "./search.module.css";
 
@@ -55,6 +57,7 @@ export function useFolders(
 	groups: readonly Group[],
 	{ selection, select, known, found }: ReturnType<typeof useLocationFilters>,
 ) {
+	const { t } = useMessages(messages);
 	const pending = selection === undefined ? [] : groups.filter((g) => !known.has(g.id));
 	const options = new Map<string, Folder>();
 	for (const group of groups) {
@@ -69,7 +72,7 @@ export function useFolders(
 	const control =
 		selection === undefined ? (
 			<Button density="compact" hierarchy="secondary" data-folders="" onClick={() => select("")}>
-				Dossier de travail…
+				{t("chooseFolder")}
 			</Button>
 		) : (
 			<>
@@ -79,18 +82,18 @@ export function useFolders(
 				<select
 					className={styles.select}
 					data-folders=""
-					aria-label="Dossier de travail"
-					title={selected ? selected.path : "Dossier de travail"}
+					aria-label={t("folder")}
+					title={selected ? selected.path : t("folder")}
 					value={selection}
 					onChange={(event) => select(event.target.value)}
 					onKeyDown={(event) => event.stopPropagation()}
 				>
 					<option value="">
 						{pending.length
-							? `Dossiers… (${groups.length - pending.length}/${groups.length})`
+							? t("loadingFolders", groups.length - pending.length, groups.length)
 							: folders.length
-								? "Tous les dossiers"
-								: "Aucun dossier trouvé"}
+								? t("allFolders")
+								: t("noFolders")}
 					</option>
 					{folders.map((f) => (
 						<option key={f.key} value={f.key}>

@@ -35,7 +35,7 @@ it("prevents duplicate and overlapping schedules even across a restart", () => {
 	assert.equal(state.runs.length, 1);
 	answered(run, "no", now + 61000);
 	assert.equal(run.status, "done");
-	assert.match(run.log.join(" "), /Ignorée/);
+	assert.match(run.log.join(" "), /Skipped/);
 	const restored = JSON.parse(JSON.stringify(state));
 	assert.equal(schedule(restored, now + 62000), false);
 	assert.equal(restored.runs.length, 1);
@@ -86,8 +86,8 @@ it("does not undo a pause or start a run from a stale draft", () => {
 	const state = fixture();
 	const draft = { ...state.flows[0], name: "Travail en cours" };
 	apply(state, { kind: "save", flow: { ...state.flows[0], enabled: false } }, now);
-	assert.throws(() => apply(state, { kind: "save", flow: draft }, now), /modifiée/);
-	assert.throws(() => apply(state, { kind: "saveRun", flow: draft, params: {} }, now), /modifiée/);
+	assert.throws(() => apply(state, { kind: "save", flow: draft }, now), /edited elsewhere/);
+	assert.throws(() => apply(state, { kind: "saveRun", flow: draft, params: {} }, now), /edited elsewhere/);
 	assert.equal(state.flows[0].enabled, false);
 	assert.equal(state.runs.length, 0);
 	apply(state, { kind: "save", flow: { ...state.flows[0], name: draft.name } }, now);
@@ -101,7 +101,7 @@ it("updates a legacy definition once and resets the revision when duplicating it
 	delete legacy.revision;
 	apply(state, { kind: "save", flow: legacy }, now);
 	assert.equal(state.flows[0].revision, 1);
-	assert.throws(() => apply(state, { kind: "save", flow: legacy }, now), /modifiée/);
+	assert.throws(() => apply(state, { kind: "save", flow: legacy }, now), /edited elsewhere/);
 	apply(state, { kind: "save", flow: state.flows[0] }, now);
 	apply(state, { kind: "save", flow: { ...state.flows[0], id: "" } }, now);
 	assert.deepEqual(

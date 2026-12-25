@@ -1,5 +1,5 @@
 import { awaitWithContext, BACKGROUND_CONTEXT, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { CallSplitIcon, ChatBubbleIcon, CloseIcon, DeleteIcon } from "@earendil-works/pi-roam/v1/web";
+import { CallSplitIcon, ChatBubbleIcon, CloseIcon, DeleteIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	badge,
@@ -14,6 +14,7 @@ import {
 	type Snapshot,
 } from "./annotation.ts";
 import { NewDraft, useDestination } from "./destination.tsx";
+import { messages } from "./messages.ts";
 import s from "./review.module.css";
 
 // The scrollport may resize when the keyboard opens. Fit only the bitmap; never include
@@ -35,6 +36,7 @@ function Board({
 	move: (id: number, at: Point) => void;
 	busy: boolean;
 }) {
+	const { t } = useMessages(messages);
 	const drag = useRef<{ pointer: number; startX: number; startY: number; position: Point; moved: boolean }>(undefined);
 	const viewport = useRef<HTMLDivElement>(null);
 	const canvas = useRef<HTMLCanvasElement>(null);
@@ -72,7 +74,7 @@ function Board({
 					className={s.image}
 					type="button"
 					disabled={busy}
-					aria-label="Placer un repère sur l’image"
+					aria-label={t("placePin")}
 					onClick={(event) => {
 						const box = event.currentTarget.getBoundingClientRect();
 						placeAt(
@@ -97,8 +99,8 @@ function Board({
 							disabled={busy}
 							style={{ left: x, top: y }}
 							data-pin={id}
-							aria-label={`Repère ${i + 1} · Modifier le commentaire`}
-							title="Glisse le repère ou déplace-le avec les flèches"
+							aria-label={t("editPin", i + 1)}
+							title={t("movePin")}
 							onPointerDown={(e) => {
 								if (!e.isPrimary || e.button !== 0) return;
 								e.currentTarget.setPointerCapture(e.pointerId);
@@ -156,30 +158,25 @@ type Preparation = { signal: AbortSignal } & (
 	| { step: "image" | "create" }
 	| { step: "attach"; session: SessionId; draft: Draft }
 );
-const progress = {
-	image: "Copie de l’image annotée…",
-	create: "Création du fil privé…",
-	attach: "Préparation des pièces jointes…",
-};
-const timeout = {
-	image: "La copie de l’image prend trop de temps. Tes notes sont conservées. Réessaie.",
-	create: "La création du fil prend trop de temps. Tes notes sont conservées.",
-	attach: "Le fil existe mais les pièces jointes sont indisponibles. Tes notes sont toujours ici.",
-};
+type ReviewError = string | ReturnType<typeof messages.message>;
+const progress = { image: "copyImage", create: "createThread", attach: "attachFiles" } as const;
+const timeout = { image: "imageTimeout", create: "createTimeout", attach: "attachTimeout" } as const;
 
 export function Review({ image, session, close, here }: ReviewProps) {
+	const { t } = useMessages(messages);
+	const title = t("annotateTitle", image.title);
 	const modal = useRef<HTMLDialogElement>(null);
 	const [notes, setNotes] = useState<Note[]>(empty);
 	const [actual, setActual] = useState(false);
 	const [separate, setSeparate] = useState(true);
 	const [discard, setDiscard] = useState(false);
-	const [error, setError] = useState("");
+	const [error, setError] = useState<ReviewError>("");
 	const active = useRef<AbortController>(undefined);
 	const [job, setJob] = useState<Preparation>();
 	const busy = !!job;
 	const destination = useDestination(session);
 	const ready = notes.every((n) => !!n.text.trim());
-	const stop = useCallback((reason = "") => {
+	const stop = useCallback((reason: ReviewError = "") => {
 		active.current?.abort();
 		active.current = undefined;
 		setJob(undefined);
@@ -196,7 +193,7 @@ export function Review({ image, session, close, here }: ReviewProps) {
 	useLayoutEffect(() => {
 		if (!job) return;
 		const timer = setTimeout(() => {
-			if (!job.signal.aborted) stop(timeout[job.step]);
+			if (!job.signal.aborted) stop(messages.message(timeout[job.step]));
 		}, 12000);
 		return () => clearTimeout(timer);
 	}, [job, stop]);
@@ -205,15 +202,12 @@ export function Review({ image, session, close, here }: ReviewProps) {
 		if (busy) modal.current?.querySelector<HTMLButtonElement>("[data-stop]")?.focus();
 	}, [discard, busy]);
 	function hint() {
-		if (job) return progress[job.step];
-		if (!separate) return "L’image et tes notes rejoignent ton brouillon, sans envoi.";
-		if (!destination.available && !destination.loading)
-			return "Tu ne peux pas créer de fil ici. Choisis « Ce fil » pour continuer.";
-		if (destination.creating) return "La création du fil continue. Reprends la préparation ou choisis « Ce fil ».";
-		if (destination.created) return "Le fil privé existe déjà. Reprends la préparation pour y ajouter tes notes.";
-		return "source" in image
-			? "L’image, sa source et tes notes, sans l’historique. Tu valides l’envoi."
-			: "L’image et tes notes, sans l’historique. À toi de les envoyer.";
+		if (job) return t(progress[job.step]);
+		if (!separate) return t("hereHint");
+		if (!destination.available && !destination.loading) return t("noPermission");
+		if (destination.creating) return t("creating");
+		if (destination.created) return t("created");
+		return t("source" in image ? "sourceHint" : "privateHint");
 	}
 	function cancel() {
 		if (active.current) return stop();
@@ -233,7 +227,7 @@ export function Review({ image, session, close, here }: ReviewProps) {
 		const next = place(notes, at);
 		const changed = next.find((n, i) => n !== notes[i]);
 		setDiscard(false);
-		if (!changed) return setError(`Maximum : ${limit} repères par image.`);
+		if (!changed) return setError(messages.message("pinLimit", limit));
 		setError("");
 		setNotes(next);
 		focus(changed.id);
@@ -248,23 +242,24 @@ export function Review({ image, session, close, here }: ReviewProps) {
 		setJob({ step: "image", signal });
 		setError("");
 		try {
-			const draft = await awaitWithContext(prepare(image, notes, separate), context);
+			const threadName = t("threadName", image.title);
+			const draft = await awaitWithContext(prepare(image, notes, separate, t), context);
 			if (signal.aborted || !modal.current?.open) return;
 			if (separate) {
 				setJob({ step: "create", signal });
-				const target = await awaitWithContext(destination.create(`${image.title} · Commentaires`), context);
+				const target = await awaitWithContext(destination.create(threadName), context);
 				if (signal.aborted || !modal.current?.open) return;
 				setJob({ step: "attach", session: target, draft, signal });
-			} else if (!here(draft)) stop("Les pièces jointes ne sont pas disponibles dans ce fil.");
+			} else if (!here(draft)) stop(messages.message("noAttachments"));
 		} catch (e) {
-			if (!signal.aborted) stop(e instanceof Error ? e.message : "Impossible de préparer le brouillon.");
+			if (!signal.aborted) stop(e instanceof Error ? e.message : messages.message("cannotPrepareDraft"));
 		}
 	}
 	return (
 		<dialog
 			className={s.dialog}
 			data-review=""
-			aria-label={`Annoter · ${image.title}`}
+			aria-label={title}
 			ref={modal}
 			onCancel={(e) => {
 				e.preventDefault();
@@ -273,11 +268,11 @@ export function Review({ image, session, close, here }: ReviewProps) {
 			onKeyDown={(e) => e.stopPropagation()}
 		>
 			<div className={s.top}>
-				<strong>Annoter · {image.title}</strong>
+				<strong>{title}</strong>
 				<button type="button" onClick={() => setActual(!actual)}>
-					{actual ? "Ajuster" : "Taille réelle"}
+					{t(actual ? "fit" : "actualSize")}
 				</button>
-				<button type="button" aria-label="Fermer" onClick={cancel}>
+				<button type="button" aria-label={t("close")} onClick={cancel}>
 					<CloseIcon />
 				</button>
 			</div>
@@ -296,11 +291,11 @@ export function Review({ image, session, close, here }: ReviewProps) {
 						<p>
 							{notes[0]?.point
 								? notes.some((n) => !n.text.trim())
-									? "Ajoute un commentaire ou déplace le repère sur l’image."
+									? t("addComment")
 									: notes.length === limit
-										? "Tu as placé les huit repères. Supprime un repère pour en ajouter un."
-										: "Glisse le repère pour le déplacer. Clique ailleurs pour en ajouter un."
-								: "Clique sur l’image pour placer un repère ou commente l’ensemble."}
+										? t("full", limit)
+										: t("addPin")
+								: t("start")}
 						</p>
 						{notes.map((n, i) => (
 							<div key={n.id} className={s.note}>
@@ -309,23 +304,24 @@ export function Review({ image, session, close, here }: ReviewProps) {
 										<button
 											className={s.find}
 											type="button"
-											aria-label={`Voir le repère ${i + 1}`}
-											title="Voir le repère et le déplacer avec les flèches"
+											aria-label={t("showNumberedPin", i + 1)}
+											title={t("findPin")}
 											onClick={() => {
 												const pin = modal.current?.querySelector<HTMLButtonElement>(`[data-pin="${n.id}"]`);
 												pin?.focus();
 												pin?.scrollIntoView({ block: "center", inline: "center" });
 											}}
 										>
-											<span className={s.number}>{i + 1}</span>Voir le repère
+											<span className={s.number}>{i + 1}</span>
+											{t("showPin")}
 										</button>
 									) : (
-										<strong>Commentaire</strong>
+										<strong>{t("comment")}</strong>
 									)}
 									{n.point && (
 										<button
 											type="button"
-											aria-label={`Supprimer le repère ${i + 1}`}
+											aria-label={t("deletePin", i + 1)}
 											disabled={busy}
 											onClick={() => {
 												const keep = notes.filter((item) => item.id !== n.id);
@@ -342,8 +338,8 @@ export function Review({ image, session, close, here }: ReviewProps) {
 								<textarea
 									rows={3}
 									data-note={n.id}
-									aria-label={n.point ? `Commentaire ${i + 1}` : "Commentaire"}
-									placeholder="Que veux-tu signaler ?"
+									aria-label={n.point ? t("numberedComment", i + 1) : t("comment")}
+									placeholder={t("placeholder")}
 									readOnly={busy}
 									maxLength={2000}
 									value={n.text}
@@ -353,16 +349,16 @@ export function Review({ image, session, close, here }: ReviewProps) {
 						))}
 					</div>
 					<div className={s.footer}>
-						{error && <p role="alert">{error}</p>}
+						{error && <p role="alert">{typeof error === "string" ? error : t.render(error)}</p>}
 						{discard ? (
 							<>
-								<strong>Abandonner les annotations ?</strong>
+								<strong>{t("discardPrompt")}</strong>
 								<div className={s.choice}>
 									<button type="button" onClick={close}>
-										Abandonner
+										{t("discard")}
 									</button>
 									<button type="button" data-continue="" onClick={() => setDiscard(false)}>
-										Continuer
+										{t("keepEditing")}
 									</button>
 								</div>
 							</>
@@ -371,11 +367,11 @@ export function Review({ image, session, close, here }: ReviewProps) {
 								{busy ? (
 									<div className={s.choice}>
 										<button type="button" data-stop="" onClick={cancel}>
-											Annuler la préparation
+											{t("cancel")}
 										</button>
 									</div>
 								) : (
-									<fieldset className={s.choice} aria-label="Destination du brouillon">
+									<fieldset className={s.choice} aria-label={t("destination")}>
 										<button
 											type="button"
 											aria-pressed={!separate}
@@ -385,7 +381,7 @@ export function Review({ image, session, close, here }: ReviewProps) {
 											}}
 										>
 											<ChatBubbleIcon />
-											Ce fil
+											{t("thisThread")}
 										</button>
 										<button
 											type="button"
@@ -397,7 +393,7 @@ export function Review({ image, session, close, here }: ReviewProps) {
 											}}
 										>
 											<CallSplitIcon />
-											Nouveau fil privé
+											{t("newThread")}
 										</button>
 									</fieldset>
 								)}
@@ -410,12 +406,12 @@ export function Review({ image, session, close, here }: ReviewProps) {
 									onClick={stage}
 								>
 									{busy
-										? "Préparation…"
+										? t("preparing")
 										: !separate
-											? "Ajouter au brouillon"
+											? t("addToDraft")
 											: destination.creating || destination.created
-												? "Reprendre la préparation"
-												: "Créer le fil et son brouillon"}
+												? t("resume")
+												: t("createDraft")}
 								</button>
 							</>
 						)}

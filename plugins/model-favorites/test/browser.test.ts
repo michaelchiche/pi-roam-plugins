@@ -52,6 +52,10 @@ it("pins without choosing, persists, filters, unpins and switches provider", { s
 			);
 			return made.workspace as SessionId;
 		}, context);
+		await browser.call("Emulation.setUserAgentOverride", {
+			userAgent: await browser.evaluate<string>("navigator.userAgent"),
+			acceptLanguage: "en-US,en",
+		});
 		await page.open(`/w/${pi}/${session}?view=pi.transcript.session`);
 		const trigger = "[data-providers-model-trigger]";
 		const group = "[data-model-favorites]";
@@ -68,6 +72,7 @@ it("pins without choosing, persists, filters, unpins and switches provider", { s
 		await browser.wait(`document.querySelector('${group} ${star}')`);
 		assert.match(await browser.text(trigger), /faux-1/);
 		assert.match(await browser.text(group), /Work/);
+		assert.match(await browser.text(group), /Favorites/i);
 		assert.equal(await browser.evaluate(`document.querySelectorAll('${option}').length`), 2);
 
 		await browser.reload();
@@ -114,6 +119,13 @@ it("pins without choosing, persists, filters, unpins and switches provider", { s
 		await browser.click(`${group} ${option}`);
 		await browser.wait(`document.querySelector('${trigger}').textContent.includes('thinking')`);
 		assert.match(await browser.text(trigger), /Personal/);
+		await browser.call("Emulation.setUserAgentOverride", {
+			userAgent: await browser.evaluate<string>("navigator.userAgent"),
+			acceptLanguage: "fr-FR,fr",
+		});
+		await browser.reload();
+		await open();
+		assert.match(await browser.text(group), /Favoris/i);
 	} finally {
 		await page.close(context);
 	}

@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { Dashboard } from "../dashboard.tsx";
 import { draft } from "../editor.tsx";
 import { groupOutput } from "../engine.ts";
+import { Language, translator } from "../language.ts";
 import { answered, apply, empty, type State } from "../state.ts";
 
 let page: PageStandIns;
@@ -41,15 +42,15 @@ function show(state: State, openSession: (id: string) => void = () => {}) {
 const click = async (name: string | RegExp) => page.user.click(await page.screen.findByRole("button", { name }));
 const input = (name: string) => page.screen.getByRole("textbox", { name });
 const toggle = async (name: string | RegExp) => page.user.click(await page.screen.findByRole("switch", { name }));
-const mastra = "Utiliser Mastra";
+const mastra = "Use Mastra";
 
 const settings = () =>
-	page.user.click(page.screen.getAllByText("Nom, modèle et planification").find((el) => !el.closest("[hidden]"))!);
+	page.user.click(page.screen.getAllByText("Name, model and schedule").find((el) => !el.closest("[hidden]"))!);
 
 it("runs the visual manual workflow directly, without setup or a separate save", async () => {
 	const state = empty();
 	show(state);
-	await click("Lancer");
+	await click("Run");
 	assert.equal(state.flows.length, 1);
 	assert.equal(state.runs.length, 1);
 	assert.equal(state.runs[0].flow.id, state.flows[0].id);
@@ -58,26 +59,26 @@ it("runs the visual manual workflow directly, without setup or a separate save",
 	assert.equal(state.runs[0].branches, undefined);
 	assert.equal(state.flows[0].enabled, false);
 	assert.equal(state.flows[0].cron, "");
-	page.screen.getByText("En file");
+	page.screen.getByText("Queued");
 });
 
 it("lets the user switch to Routines and back even with approvals and unsaved edits", async () => {
 	const state = empty();
 	show(state);
-	await click(/Étape 2 :/);
-	await page.user.click(page.screen.getByRole("switch", { name: "Approbation avant l’étape 2" }));
-	await page.user.type(input("Consigne de l’étape 2"), " IMPORTANT");
+	await click(/Step 2:/);
+	await page.user.click(page.screen.getByRole("switch", { name: "Approval before step 2" }));
+	await page.user.type(input("Instructions for step 2"), " IMPORTANT");
 	await click("Routines");
-	await page.user.clear(input("Que doit faire Pi ?"));
-	await page.user.type(input("Que doit faire Pi ?"), "Mon bilan");
+	await page.user.clear(input("What should Pi do?"));
+	await page.user.type(input("What should Pi do?"), "Mon bilan");
 	await click("Workflows");
-	assert.match((input("Consigne de l’étape 2") as HTMLTextAreaElement).value, /IMPORTANT$/);
-	await click("Monter l’étape 2");
-	await click("Enregistrer");
+	assert.match((input("Instructions for step 2") as HTMLTextAreaElement).value, /IMPORTANT$/);
+	await click("Move step 2 up");
+	await click("Save");
 	assert.equal(state.flows[0].steps[0].approval, true);
 	await click("Routines");
-	assert.equal((input("Que doit faire Pi ?") as HTMLTextAreaElement).value, "Mon bilan");
-	await click("Lancer");
+	assert.equal((input("What should Pi do?") as HTMLTextAreaElement).value, "Mon bilan");
+	await click("Run");
 	assert.equal(state.runs[0].flow.name, "Mon bilan");
 	assert.equal(state.runs[0].flow.steps.length, 1);
 	assert.equal(state.flows[0].steps.length, 2);
@@ -88,51 +89,51 @@ it("creates a scheduled routine, pauses the schedule and still runs manually", a
 	show(state);
 	await click("Routines");
 	assert.equal(page.screen.queryByRole("switch", { name: mastra }), null);
-	await page.user.click(page.screen.getByRole("combobox", { name: /Projet/ }));
+	await page.user.click(page.screen.getByRole("combobox", { name: /Project/ }));
 	await page.user.click(await page.screen.findByRole("option", { name: "Bêta" }));
 	await settings();
-	await page.user.type(input("Nom"), "Bilan");
-	await page.user.click(page.screen.getByRole("switch", { name: "Planifier" }));
-	await click("Toutes les heures");
-	await click("Enregistrer");
+	await page.user.type(input("Name"), "Bilan");
+	await page.user.click(page.screen.getByRole("switch", { name: "Schedule" }));
+	await click("Hourly");
+	await click("Save");
 	assert.equal(state.flows.length, 1);
 	assert.equal(state.flows[0].project, "beta");
 	assert.equal(state.flows[0].cron, "0 * * * *");
 	assert.equal(state.flows[0].enabled, true);
-	await page.user.click(page.screen.getByRole("switch", { name: "Planification de Bilan" }));
+	await page.user.click(page.screen.getByRole("switch", { name: "Schedule for Bilan" }));
 	assert.equal(state.flows[0].enabled, false);
-	await click("Lancer");
+	await click("Run");
 	assert.equal(state.runs[0].flow.name, "Bilan");
 });
 
 it("adds ready-made or custom steps, validates conditions and fills parameters inline", async () => {
 	const state = empty();
 	show(state);
-	await click("Ajouter une étape");
-	await click("Repérer les risques");
-	await click("Ajouter une étape");
-	await click("Consigne libre");
-	await page.user.type(input("Consigne de l’étape 4"), "Synthèse pour {{{{sujet}}");
-	await page.user.click(page.screen.getByText("Options de l’étape"));
+	await click("Add a step");
+	await click("Identify risks");
+	await click("Add a step");
+	await click("Custom prompt");
+	await page.user.type(input("Instructions for step 4"), "Summary pour {{{{topic}}");
+	await page.user.click(page.screen.getByText("Step options"));
 	await page.user.type(input("Condition"), "OK");
 	await page.user.click(
-		within(page.screen.getByRole("group", { name: "Relances de l’étape 4" })).getByRole("button", { name: "2" }),
+		within(page.screen.getByRole("group", { name: "Retries for step 4" })).getByRole("button", { name: "2" }),
 	);
-	await page.user.type(input("sujet"), "Factures");
-	await click("Lancer");
+	await page.user.type(input("topic"), "Factures");
+	await click("Run");
 	assert.equal(state.flows[0].steps[3].retries, 2);
 	assert.equal(state.flows[0].steps[3].condition, "OK");
-	assert.deepEqual(state.runs[0].params, { sujet: "Factures" });
+	assert.deepEqual(state.runs[0].params, { topic: "Factures" });
 });
 
 it("previews an approval, opens its session, cancels after confirmation and relaunches with editable inputs", async () => {
 	const state = empty();
 	const proposal = draft("alpha", "workflow");
-	proposal.steps[0].prompt = "Analyse {{sujet}}";
+	proposal.steps[0].prompt = "Analyse {{topic}}";
 	proposal.steps[1].prompt = "À partir de cette analyse : {{previous}}";
 	proposal.steps[1].approval = true;
 	apply(state, { kind: "save", flow: proposal }, 1);
-	apply(state, { kind: "run", id: state.flows[0].id, params: { sujet: "Factures" } }, 2);
+	apply(state, { kind: "run", id: state.flows[0].id, params: { topic: "Factures" } }, 2);
 	const run = state.runs[0];
 	run.session = "session-A";
 	answered(run, "Compte rendu", 3);
@@ -140,23 +141,23 @@ it("previews an approval, opens its session, cancels after confirmation and rela
 	show(state, (id) => {
 		opened = id;
 	});
-	await click("Voir");
+	await click("View");
 	page.screen.getByText(/À partir de cette analyse.*Compte rendu/);
-	await click("Ouvrir la session");
+	await click("Open session");
 	assert.equal(opened, "session-A");
-	await click("Approuver l’étape");
+	await click("Approve step");
 	assert.equal(run.status, "queued");
-	await click("Annuler l’exécution");
-	page.screen.getByText(/n’arrête pas l’agent/);
+	await click("Cancel run");
+	page.screen.getByText(/does not stop the active agent/);
 	assert.equal(run.status, "queued");
-	await click("Confirmer l’annulation");
+	await click("Confirm cancellation");
 	assert.equal(run.status, "cancelled");
-	await click("Relancer");
-	assert.equal((input("sujet") as HTMLInputElement).value, "Factures");
-	await page.user.type(input("sujet"), " 2026");
-	await click("Relancer");
+	await click("Run again");
+	assert.equal((input("topic") as HTMLInputElement).value, "Factures");
+	await page.user.type(input("topic"), " 2026");
+	await click("Run again");
 	assert.equal(state.runs.length, 2);
-	assert.equal(state.runs[0].params.sujet, "Factures 2026");
+	assert.equal(state.runs[0].params.topic, "Factures 2026");
 });
 
 it("edits in place, duplicates a paused draft and confirms deletion without touching the original", async () => {
@@ -170,20 +171,20 @@ it("edits in place, duplicates a paused draft and confirms deletion without touc
 		1,
 	);
 	show(state);
-	await click("Modifier");
+	await click("Edit");
 	await settings();
-	await page.user.type(input("Nom"), " A");
-	await click("Enregistrer");
+	await page.user.type(input("Name"), " A");
+	await click("Save");
 	assert.equal(state.flows.length, 1);
-	await click("Dupliquer");
-	await click("Enregistrer");
+	await click("Duplicate");
+	await click("Save");
 	assert.equal(state.flows.length, 2);
 	assert.equal(state.flows[1].enabled, false);
 	await page.user.click(
-		within(page.screen.getByRole("article", { name: /Copie/ })).getByRole("button", { name: "Supprimer" }),
+		within(page.screen.getByRole("article", { name: /Copy/ })).getByRole("button", { name: "Delete" }),
 	);
 	assert.equal(state.flows.length, 2);
-	await click("Confirmer la suppression");
+	await click("Confirm deletion");
 	assert.deepEqual(
 		state.flows.map((flow) => flow.name),
 		["Point du matin A"],
@@ -193,30 +194,30 @@ it("edits in place, duplicates a paused draft and confirms deletion without touc
 it("builds a manual sequence from zero and pauses only after the first step", async () => {
 	const state = empty();
 	show(state);
-	await click("Partir de zéro");
-	await click("Bilan du jour");
-	await click("Ajouter une étape");
-	await click("Faire une synthèse");
-	await page.user.click(page.screen.getByRole("switch", { name: "Avancer pas à pas" }));
-	await click("Lancer");
+	await click("Start from scratch");
+	await click("Daily recap");
+	await click("Add a step");
+	await click("Summarize");
+	await page.user.click(page.screen.getByRole("switch", { name: "Step by step" }));
+	await click("Run");
 	const run = state.runs[0];
 	assert.equal(run.status, "queued");
 	answered(run, "Voici le bilan", Date.now());
 	assert.equal(run.status, "waiting");
 	assert.equal(run.index, 1);
-	assert.equal(run.flow.name, "Bilan du jour");
+	assert.equal(run.flow.name, "Daily recap");
 });
 
 it("keeps V1 conditions and retries until explicitly cleared, and can switch back without hidden settings", async () => {
 	const state = empty();
 	show(state);
-	await click(/Étape 2 :/);
-	await page.user.click(page.screen.getByText("Options de l’étape"));
+	await click(/Step 2:/);
+	await page.user.click(page.screen.getByText("Step options"));
 	await page.user.type(input("Condition"), "OK");
-	const retries = within(page.screen.getByRole("group", { name: /Relances/ }));
+	const retries = within(page.screen.getByRole("group", { name: /Retries/ }));
 	await page.user.click(retries.getByRole("button", { name: "2" }));
 	await toggle(mastra);
-	page.screen.getByText(/avant d’activer Mastra/);
+	page.screen.getByText(/before enabling Mastra/);
 	page.screen.getByRole("switch", { name: mastra, checked: false });
 	assert.equal((input("Condition") as HTMLInputElement).value, "OK");
 	await page.user.clear(input("Condition"));
@@ -224,13 +225,13 @@ it("keeps V1 conditions and retries until explicitly cleared, and can switch bac
 	page.screen.getByRole("switch", { name: mastra, checked: false });
 	await page.user.click(retries.getByRole("button", { name: "0" }));
 	await toggle(mastra);
-	await toggle(/en parallèle/);
+	await toggle(/in parallel/);
 	await toggle(mastra);
-	page.screen.getByText(/avant de désactiver Mastra/);
-	page.screen.getByRole("switch", { name: /en parallèle/, checked: true });
-	await toggle(/en parallèle/);
+	page.screen.getByText(/before disabling Mastra/);
+	page.screen.getByRole("switch", { name: /in parallel/, checked: true });
+	await toggle(/in parallel/);
 	await toggle(mastra);
-	await click("Enregistrer");
+	await click("Save");
 	assert.equal(state.flows[0].mastra, undefined);
 	assert.deepEqual(state.flows[0].steps, draft("alpha", "workflow").steps);
 });
@@ -239,51 +240,51 @@ it("groups three agents, requires a model for thinking, keeps per-step settings 
 	const state = empty();
 	show(state);
 	await toggle(mastra);
-	await click(/Étape 2 :/);
-	await toggle("Approbation avant l’étape 2");
-	await toggle(/en parallèle/);
-	page.screen.getByText(/Retirez d’abord la demande d’accord/);
-	page.screen.getByRole("switch", { name: /Approbation/, checked: true });
-	await toggle("Approbation avant l’étape 2");
-	await toggle(/en parallèle/);
-	assert.equal(page.screen.queryByRole("switch", { name: /Approbation/ }), null);
-	await click("Monter l’étape 2");
-	page.screen.getByText(/La première étape ne peut pas/);
-	await page.user.click(page.screen.getByText("Options de l’étape"));
-	await page.user.click(page.screen.getByRole("combobox", { name: /Réflexion de l’étape 2/ }));
-	await page.user.click(await page.screen.findByRole("option", { name: "Élevée" }));
-	page.screen.getByText(/Étape 2 : choisissez un modèle/);
-	await click("Lancer");
+	await click(/Step 2:/);
+	await toggle("Approval before step 2");
+	await toggle(/in parallel/);
+	page.screen.getByText(/Remove the approval request/);
+	page.screen.getByRole("switch", { name: /Approval/, checked: true });
+	await toggle("Approval before step 2");
+	await toggle(/in parallel/);
+	assert.equal(page.screen.queryByRole("switch", { name: /Approval/ }), null);
+	await click("Move step 2 up");
+	page.screen.getByText(/The first step can’t/);
+	await page.user.click(page.screen.getByText("Step options"));
+	await page.user.click(page.screen.getByRole("combobox", { name: /Thinking for step 2/ }));
+	await page.user.click(await page.screen.findByRole("option", { name: "High" }));
+	page.screen.getByText(/Step 2: choose a model/);
+	await click("Run");
 	assert.equal(state.runs.length, 0);
-	await page.user.type(input("Modèle de l’étape 2"), " agent/pro ");
-	await page.user.type(input("Consigne de l’étape 2"), " IMPORTANT");
-	await click("Ajouter une étape");
-	await click("Repérer les risques");
-	await click(/Étape 3 :/);
-	await toggle(/en parallèle/);
-	await click("Ajouter une étape");
-	await click("Consigne libre");
-	await page.user.type(input("Consigne de l’étape 4"), "Bilan pour {{{{sujet}}");
-	await click("Ajouter {{previous}}");
-	assert.equal(page.screen.queryByRole("button", { name: "Ajouter {{previous}}" }), null);
-	await page.user.type(input("sujet"), "Contrats");
-	await toggle(/en parallèle/);
-	page.screen.getByText(/trois agents au maximum/);
-	page.screen.getByRole("switch", { name: /en parallèle/, checked: false });
-	await toggle("Avancer pas à pas");
-	await click(/Étape 1 :/);
-	await toggle(/Approbation avant le groupe/);
-	await click(/Étape 2 :/);
-	const handle = page.screen.getByRole("button", { name: "Modifier l’étape 2" });
-	const target = page.screen.getByRole("button", { name: /Étape 3 :/ });
+	await page.user.type(input("Model for step 2"), " agent/pro ");
+	await page.user.type(input("Instructions for step 2"), " IMPORTANT");
+	await click("Add a step");
+	await click("Identify risks");
+	await click(/Step 3:/);
+	await toggle(/in parallel/);
+	await click("Add a step");
+	await click("Custom prompt");
+	await page.user.type(input("Instructions for step 4"), "Bilan pour {{{{topic}}");
+	await click("Add {{previous}}");
+	assert.equal(page.screen.queryByRole("button", { name: "Add {{previous}}" }), null);
+	await page.user.type(input("topic"), "Contrats");
+	await toggle(/in parallel/);
+	page.screen.getByText(/up to three agents/);
+	page.screen.getByRole("switch", { name: /in parallel/, checked: false });
+	await toggle("Step by step");
+	await click(/Step 1:/);
+	await toggle(/Approval before the group/);
+	await click(/Step 2:/);
+	const handle = page.screen.getByRole("button", { name: "Edit step 2" });
+	const target = page.screen.getByRole("button", { name: /Step 3:/ });
 	flushSync(() => fireEvent.dragStart(handle, { dataTransfer: { setData() {} } }));
 	fireEvent.dragOver(target);
 	flushSync(() => fireEvent.drop(target));
 	fireEvent.dragEnd(handle);
-	assert.match((input("Consigne de l’étape 3") as HTMLTextAreaElement).value, /IMPORTANT$/);
-	await click("Historique");
+	assert.match((input("Instructions for step 3") as HTMLTextAreaElement).value, /IMPORTANT$/);
+	await click("History");
 	await click("Workflows");
-	await click("Lancer");
+	await click("Run");
 	const run = state.runs[0];
 	assert.equal(run.flow.workflow, true);
 	assert.equal(run.flow.mastra, true);
@@ -298,30 +299,30 @@ it("groups three agents, requires a model for thinking, keeps per-step settings 
 	);
 	assert.equal(run.flow.steps[2].model, "agent/pro");
 	assert.equal(run.flow.steps[2].thinking, "high");
-	assert.equal(run.flow.steps[3].prompt, "Bilan pour {{sujet}}\n{{previous}}");
-	assert.deepEqual(run.params, { sujet: "Contrats" });
-	page.screen.getByText(/Réponses reçues : 0 sur 4/);
+	assert.equal(run.flow.steps[3].prompt, "Bilan pour {{topic}}\n{{previous}}");
+	assert.deepEqual(run.params, { topic: "Contrats" });
+	page.screen.getByText(/Replies received: 0 of 4/);
 	await click("Workflows");
-	await click("Modifier");
-	await click("Liste");
-	await click(/Étape 3 :/);
-	await page.user.click(page.screen.getByText("Options de l’étape"));
-	assert.equal((input("Modèle de l’étape 3") as HTMLInputElement).value, "agent/pro");
+	await click("Edit");
+	await click("List");
+	await click(/Step 3:/);
+	await page.user.click(page.screen.getByText("Step options"));
+	assert.equal((input("Model for step 3") as HTMLInputElement).value, "agent/pro");
 });
 
 it("inherits the workflow model for thinking and retains options on the initial blank step", async () => {
 	const state = empty();
 	show(state);
-	await click("Partir de zéro");
+	await click("Start from scratch");
 	await toggle(mastra);
 	await settings();
-	await page.user.type(input("Modèle (facultatif)"), "agent/base");
-	await toggle("Planifier");
-	await page.user.click(page.screen.getByText("Options de l’étape"));
-	await page.user.click(page.screen.getByRole("combobox", { name: /Réflexion de l’étape 1/ }));
-	await page.user.click(await page.screen.findByRole("option", { name: "Désactivée" }));
-	await click("Bilan du jour");
-	await click("Enregistrer");
+	await page.user.type(input("Model (optional)"), "agent/base");
+	await toggle("Schedule");
+	await page.user.click(page.screen.getByText("Step options"));
+	await page.user.click(page.screen.getByRole("combobox", { name: /Thinking for step 1/ }));
+	await page.user.click(await page.screen.findByRole("option", { name: "Off" }));
+	await click("Daily recap");
+	await click("Save");
 	const flow = state.flows[0];
 	assert.equal(flow.mastra, true);
 	assert.equal(flow.model, "agent/base");
@@ -339,9 +340,9 @@ function parallelReview() {
 		workflow: true,
 		mastra: true,
 		steps: [
-			{ ...base, prompt: "Risques : {{sujet}}" },
-			{ ...base, parallel: true, prompt: "Tests : {{sujet}}" },
-			{ ...base, approval: true, prompt: "Rapport {{sujet}} : {{previous}}" },
+			{ ...base, prompt: "Risques : {{topic}}" },
+			{ ...base, parallel: true, prompt: "Tests : {{topic}}" },
+			{ ...base, approval: true, prompt: "Rapport {{topic}} : {{previous}}" },
 			{ ...base, parallel: true, prompt: "Avis indépendant : {{previous}}" },
 		],
 	};
@@ -349,7 +350,7 @@ function parallelReview() {
 
 it("previews every resolved group prompt, approves its leader only and disables repeated cancellation", async () => {
 	const state = empty();
-	apply(state, { kind: "saveRun", flow: parallelReview(), params: { sujet: "Contrats" } }, 1);
+	apply(state, { kind: "saveRun", flow: parallelReview(), params: { topic: "Contrats" } }, 1);
 	const run = state.runs[0];
 	run.branches![0] = { phase: "done", session: "session-A", output: "Dates" };
 	run.branches![1] = { phase: "done", session: "session-B", output: "Délais" };
@@ -358,63 +359,63 @@ it("previews every resolved group prompt, approves its leader only and disables 
 	run.status = "waiting";
 	const opened: string[] = [];
 	show(state, (id) => opened.push(id));
-	await click("Voir");
-	page.screen.getByText("Réponses reçues : 2 sur 4");
-	page.screen.getByText("Rapport Contrats : Étape 1 : Dates Étape 2 : Délais");
-	page.screen.getByText("Avis indépendant : Étape 1 : Dates Étape 2 : Délais");
-	await click("Ouvrir la session de l’étape 2");
-	await click("Ouvrir la session de l’étape 1");
+	await click("View");
+	page.screen.getByText("Replies received: 2 of 4");
+	page.screen.getByText("Rapport Contrats : Step 1: Dates Step 2: Délais");
+	page.screen.getByText("Avis indépendant : Step 1: Dates Step 2: Délais");
+	await click("Open session for step 2");
+	await click("Open session for step 1");
 	assert.deepEqual(opened, ["session-B", "session-A"]);
-	assert.equal(page.screen.queryByRole("button", { name: /session de l’étape 3/ }), null);
-	await click("Approuver les 2 étapes");
+	assert.equal(page.screen.queryByRole("button", { name: /session for step 3/ }), null);
+	await click("Approve all 2 steps");
 	assert.equal(run.control?.approval, 2);
-	assert.equal(page.screen.queryByRole("button", { name: /Approuver/ }), null);
-	page.screen.getByText("Accord reçu");
-	await click("Annuler l’exécution");
-	await click("Confirmer l’annulation");
+	assert.equal(page.screen.queryByRole("button", { name: /Approve/ }), null);
+	page.screen.getByText("Approved");
+	await click("Cancel run");
+	await click("Confirm cancellation");
 	assert.equal(run.control?.cancelling, true);
-	page.screen.getByText("Annulation en cours");
-	assert.equal(page.screen.queryByRole("button", { name: /Annuler l’exécution/ }), null);
+	page.screen.getByText("Cancelling");
+	assert.equal(page.screen.queryByRole("button", { name: /Cancel run/ }), null);
 });
 
 it("does not offer a partial approval when a later parallel prompt cannot be rendered", async () => {
 	const state = empty();
 	const flow = parallelReview();
 	flow.steps[0].approval = true;
-	flow.steps[1].prompt = "{{sujet}}".repeat(17);
-	apply(state, { kind: "saveRun", flow, params: { sujet: "A".repeat(4000) } }, 1);
+	flow.steps[1].prompt = "{{topic}}".repeat(17);
+	apply(state, { kind: "saveRun", flow, params: { topic: "A".repeat(4000) } }, 1);
 	state.runs[0].status = "waiting";
 	show(state);
-	await click("Voir");
-	page.screen.getByText(/Impossible d’afficher toutes les consignes/);
-	assert.equal(page.screen.queryByRole("button", { name: /Approuver/ }), null);
+	await click("View");
+	page.screen.getByText(/Some prompts could not be displayed/);
+	assert.equal(page.screen.queryByRole("button", { name: /Approve/ }), null);
 });
 
 it("distinguishes created, running and pending agents and keeps access to finished sessions and results", async () => {
 	const state = empty();
-	apply(state, { kind: "saveRun", flow: parallelReview(), params: { sujet: "Archives" } }, 1);
+	apply(state, { kind: "saveRun", flow: parallelReview(), params: { topic: "Archives" } }, 1);
 	const done = state.runs[0];
 	done.branches = done.flow.steps.map((_, i) => ({ phase: "done", session: `archive-${i}`, output: `Texte ${i}` }));
 	done.end = 2;
 	done.index = 3;
 	done.output = groupOutput(done, 3);
 	done.status = "done";
-	apply(state, { kind: "run", id: done.flow.id, params: { sujet: "Aujourd’hui" } }, 3);
+	apply(state, { kind: "run", id: done.flow.id, params: { topic: "Aujourd’hui" } }, 3);
 	const run = state.runs[0];
 	run.status = "running";
 	run.branches![0] = { phase: "sent", session: "actif", output: "" };
 	run.branches![1] = { phase: "bound", session: "créé", output: "" };
 	const opened: string[] = [];
 	show(state, (id) => opened.push(id));
-	await click("Suivre l’exécution");
-	const [active, archived] = page.screen.getAllByRole("list", { name: "Étapes et sessions" });
-	within(active).getByText(/^En cours/);
-	within(active).getByText(/^Session créée/);
-	assert.equal(within(active).getAllByText(/^À venir/).length, 2);
-	await page.user.click(within(active).getByRole("button", { name: /session de l’étape 2/ }));
-	await page.user.click(within(archived).getByRole("button", { name: /session de l’étape 4/ }));
+	await click("View run");
+	const [active, archived] = page.screen.getAllByRole("list", { name: "Steps and sessions" });
+	within(active).getByText(/^Running/);
+	within(active).getByText(/^Session created/);
+	assert.equal(within(active).getAllByText(/^Upcoming/).length, 2);
+	await page.user.click(within(active).getByRole("button", { name: /session for step 2/ }));
+	await page.user.click(within(archived).getByRole("button", { name: /session for step 4/ }));
 	assert.deepEqual(opened, ["créé", "archive-3"]);
-	await page.user.click(within(archived).getByText("Réponse de l’étape 4"));
+	await page.user.click(within(archived).getByText("Reply to step 4"));
 	within(archived).getByText("Texte 3");
 });
 
@@ -422,11 +423,29 @@ it("prepares the Mastra summary preset with the preceding group as input, but ne
 	const state = empty();
 	show(state);
 	await toggle(mastra);
-	await click(/Étape 2 :/);
-	await toggle(/en parallèle/);
-	await click("Ajouter une étape");
-	await click("Faire une synthèse");
-	await click("Enregistrer");
+	await click(/Step 2:/);
+	await toggle(/in parallel/);
+	await click("Add a step");
+	await click("Summarize");
+	await click("Save");
 	assert.ok(state.flows[0].steps[2].prompt.endsWith("\n{{previous}}"));
 	assert.equal(state.flows[0].steps[1].prompt, draft("alpha", "workflow").steps[1].prompt);
+});
+
+it("uses French labels, starter prompts and step validation in a French locale", async () => {
+	page.render(
+		<Language.Provider value={translator("fr-CA")}>
+			<Dashboard data={empty()} projects={projects} openSession={() => {}} act={async () => {}} />
+		</Language.Provider>,
+	);
+	await click(/Étape 1 : Analyser les changements/);
+	assert.match((input("Consigne de l’étape 1") as HTMLTextAreaElement).value, /^Examine les changements Git/);
+	await page.user.click(page.screen.getByText("Nom, modèle et planification"));
+	await page.user.type(input("Modèle (facultatif)"), "incorrect");
+	await click("Enregistrer");
+	await page.screen.findByText(/indiquez fournisseur\/modèle/);
+	await click("Activer le canevas Mastra");
+	page.screen.getByRole("region", { name: "Graphe interactif" });
+	await click("Simuler");
+	page.screen.getByText("Étape 1 sur 2");
 });

@@ -117,7 +117,7 @@ it("waits for the exact human decisions, races dispatchers, runs three turns con
 	assert.equal(h.opens.length, 3);
 	h.replies[0] = "{{topic}}";
 	await h.tick(agents(0, 1), agents(0));
-	const joined = "Étape 1 : {{topic}}\nÉtape 2 : B\nÉtape 3 : C";
+	const joined = "Step 1: {{topic}}\nStep 2: B\nStep 3: C";
 	assert.equal(h.run().output, joined);
 	await h.tick(agents(0), approval(3));
 	assert.equal(h.run().index, 3);
@@ -186,7 +186,7 @@ it("never replays a reservation if the host shut down between commit and send", 
 	await h.tick();
 	await h.tick();
 	assert.equal(h.run().status, "failed");
-	assert.match(h.run().error, /Aucun renvoi/);
+	assert.match(h.run().error, /No automatic resend/);
 	assert.equal(h.sends.length, 0);
 });
 
@@ -256,7 +256,7 @@ it("stops only outstanding sessions, with an explicit warning when cleanup canno
 	await h.tick();
 	assert.equal(h.run().status, "cancelled");
 	assert.deepEqual(h.stops, ["session-1"]);
-	assert.match(h.run().log.join(" "), /non confirmé/);
+	assert.match(h.run().log.join(" "), /not confirmed/);
 	assert.ok(!JSON.stringify(h.run()).includes(privateError.message));
 });
 
@@ -297,7 +297,7 @@ it("bounds stalled engine polls across restarts without timing out a suspension 
 	assert.ok(h.run().control?.cancelling);
 	await h.tick();
 	assert.equal(h.run().status, "failed");
-	assert.match(h.run().error, /30 vérifications/);
+	assert.match(h.run().error, /30 checks/);
 	assert.equal(h.sends.length, 1);
 });
 
@@ -343,7 +343,7 @@ it("rejects oversized replies, group joins, expanded prompts and cumulative snap
 		await h.tick();
 		await h.tick();
 		assert.equal(h.run().status, "failed");
-		assert.match(h.run().error, /64 000/);
+		assert.match(h.run().error, /64,000/);
 		assert.ok(!h.events.some((e) => e.op === "answer"));
 	}
 	const expanded = lab([step, { ...step, prompt: "{{previous}}{{previous}}" }]);
@@ -352,7 +352,7 @@ it("rejects oversized replies, group joins, expanded prompts and cumulative snap
 	expanded.replies[0] = "x".repeat(33000);
 	await expanded.tick();
 	await expanded.tick(agents(0), agents(1));
-	assert.match(expanded.run().error, /Consigne/);
+	assert.match(expanded.run().error, /Generated prompt/);
 	assert.equal(expanded.opens.length, 1);
 	const total = lab(Array(5).fill(step));
 	for (let i = 0; i < 5; i++) {
@@ -362,7 +362,7 @@ it("rejects oversized replies, group joins, expanded prompts and cumulative snap
 		total.replies[i] = "x".repeat(64000);
 		await total.tick();
 	}
-	assert.match(total.run().error, /256 000/);
+	assert.match(total.run().error, /256,000/);
 });
 
 it("schedules only once, freezes the Mastra definition and refuses dispatch after owner loss", async () => {

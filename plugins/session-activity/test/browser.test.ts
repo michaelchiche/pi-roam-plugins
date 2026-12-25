@@ -36,7 +36,7 @@ it(
 		const workspace = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 		const provider = await testModelProvider(
 			server,
-			{ workspace, by, script: [callAnswer("bash", { command: "sleep 5" }), "Terminé."] },
+			{ workspace, by, script: [callAnswer("bash", { command: "sleep 5" }), "Done."] },
 			context,
 		);
 		const session = await server.host.root(
@@ -47,7 +47,7 @@ it(
 						SessionWorkspace,
 						{
 							workspace,
-							name: "Activité",
+							name: "Activity",
 							by: { kind: "person", person: by.person },
 							input: {
 								shared: false,
@@ -63,7 +63,7 @@ it(
 		await page.open(`/w/${workspace}/${session}?app=pi.coding.app`);
 		const icon = `document.head.querySelector('link[rel="icon"]')`;
 		const animated = `${icon}?.href.startsWith('data:image/png')`;
-		await b.type("[data-message]", "Teste la session.");
+		await b.type("[data-message]", "Test this session.");
 		const original = await b.evaluate(`${icon}.outerHTML`);
 		assert.equal(await b.evaluate(animated), false);
 		await b.click("[data-composer-send]");
@@ -78,8 +78,6 @@ it(
 		await b.wait(`${icon}?.outerHTML === ${JSON.stringify(original)}`);
 		await b.evaluate("history.back()");
 		await b.wait(animated);
-		await b.wait(
-			`document.body.innerText.includes('Terminé.') && ${icon}?.outerHTML === ${JSON.stringify(original)}`,
-		);
+		await b.wait(`document.body.innerText.includes('Done.') && ${icon}?.outerHTML === ${JSON.stringify(original)}`);
 	},
 );

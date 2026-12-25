@@ -11,9 +11,11 @@ import {
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Canvas, useSize } from "./canvas.tsx";
 import { type Edit, editSteps } from "./canvas-actions.ts";
+import { diagnostic } from "./diagnostics.ts";
 import { step, stepByStep, stepTitle } from "./editor-fields.tsx";
 import { groupIndices, parameters } from "./engine.ts";
 import { Inspector } from "./inspector.tsx";
+import { useText } from "./language.ts";
 import type { Block, Draft, Params, Step } from "./model.ts";
 import s from "./studio.module.css";
 import { AddPanel, boundary, Panel, Simulation } from "./studio-panels.tsx";
@@ -56,6 +58,7 @@ export function Studio({
 	submit,
 	list,
 }: Props) {
+	const t = useText();
 	const { ref, w } = useSize();
 	const steps = flow.steps;
 	const [view, setView] = useState<View | undefined>(() =>
@@ -113,16 +116,17 @@ export function Studio({
 			if (index >= 0) inspect(index);
 			else close();
 		} catch (e) {
-			setProblem(e instanceof Error ? e.message : "Modification impossible.");
+			setProblem(e instanceof Error ? e.message : t("Could not apply the change.", "Modification impossible."));
 		}
 	}
 	function connect(from: number, to: number) {
 		try {
-			if (to < 0) throw Error("Le lancement ne peut pas être une destination.");
+			if (to < 0)
+				throw Error(t("You can’t connect a step to the start.", "Le lancement ne peut pas être une destination."));
 			editSteps(steps, { kind: "connect", from, to });
 			show({ kind: "connect", from, to });
 		} catch (e) {
-			setProblem(e instanceof Error ? e.message : "Connexion impossible.");
+			setProblem(e instanceof Error ? e.message : t("Could not connect these steps.", "Connexion impossible."));
 		}
 	}
 	function travel(undo: boolean) {
@@ -151,15 +155,19 @@ export function Studio({
 	function verify() {
 		if (!project) {
 			show({ kind: "settings" });
-			setProblem("Choisissez un projet pour continuer.");
+			setProblem(t("Choose a project to continue.", "Choisissez un projet pour continuer."));
 			return false;
 		}
 		const i = steps.findIndex((b) => !b.prompt.trim() || (!!b.thinking && !b.model?.trim() && !flow.model.trim()));
 		if (i >= 0) {
 			inspect(i);
-			setProblem(
-				`Étape ${i + 1} : ${!steps[i].prompt.trim() ? "ajoutez une consigne." : "choisissez un modèle ou rétablissez la réflexion par défaut."}`,
-			);
+			const reason = !steps[i].prompt.trim()
+				? t("add a prompt.", "ajoutez une consigne.")
+				: t(
+						"choose a model or restore the default thinking level.",
+						"choisissez un modèle ou rétablissez la réflexion par défaut.",
+					);
+			setProblem(t(`Step ${i + 1}: ${reason}`, `Étape ${i + 1} : ${reason}`));
 			return false;
 		}
 		setProblem("");
@@ -181,7 +189,7 @@ export function Studio({
 						? view.to
 						: undefined;
 	const narrow = !!view && w > 0 && w < 744;
-	const issue = problem || error;
+	const issue = problem ? diagnostic(problem, t) : error;
 	function drawer() {
 		if (!view) return null;
 		switch (view.kind) {
@@ -245,11 +253,11 @@ export function Studio({
 			case "settings":
 				return (
 					<Panel
-						title="Réglages du workflow"
+						title={t("Workflow settings", "Réglages du workflow")}
 						close={close}
 						footer={
 							<button className={s.primary} type="button" onClick={close}>
-								Terminé
+								{t("Done", "Terminé")}
 							</button>
 						}
 					>
@@ -257,7 +265,10 @@ export function Studio({
 						{options}
 						{inputs}
 						<p className={s.note}>
-							Le canevas utilise Mastra. La liste permet aussi de revenir au moteur séquentiel.
+							{t(
+								"The canvas uses Mastra. Switch to the list to return to the sequential engine.",
+								"Le canevas utilise Mastra. La liste permet aussi de revenir au moteur séquentiel.",
+							)}
 						</p>
 					</Panel>
 				);
@@ -275,34 +286,44 @@ export function Studio({
 				const { from, to } = view;
 				return (
 					<Panel
-						title="Relier cette étape ?"
+						title={t("Connect this step?", "Relier cette étape ?")}
 						close={close}
 						footer={
 							<>
 								<button type="button" className={s.button} onClick={close}>
-									Annuler
+									{t("Cancel", "Annuler")}
 								</button>
 								<button
 									type="button"
 									className={s.primary}
 									onClick={() => apply({ kind: "connect", from, to }, steps[to].key)}
 								>
-									Déplacer et relier
+									{t("Move and connect", "Déplacer et relier")}
 								</button>
 							</>
 						}
 					>
 						<p className={s.note}>
-							Mastra ne permet pas de sauter un groupe. Vous pouvez plutôt déplacer l’étape.
+							{t(
+								"Mastra can’t skip a group. You can move the step instead.",
+								"Mastra ne permet pas de sauter un groupe. Vous pouvez plutôt déplacer l’étape.",
+							)}
 						</p>
 						<p>
-							Placer <strong>{stepTitle(steps[to])}</strong> juste après <strong>{boundary(flow, from)}</strong>.
+							{t("Place", "Placer")} <strong>{stepTitle(steps[to], t)}</strong>{" "}
+							{t("directly after", "juste après")} <strong>{boundary(flow, from, t)}</strong>.
 						</p>
 						<p className={s.note}>
-							Les autres étapes suivront dans l’ordre. Le contenu de {"{{previous}}"} changera en conséquence.
+							{t(
+								"The remaining steps will follow in order. The content of",
+								"Les autres étapes suivront dans l’ordre. Le contenu de",
+							)}{" "}
+							{"{{previous}}"} {t("will change accordingly.", "changera en conséquence.")}
 						</p>
 						{groupIndices(flow, to).length > 1 && (
-							<p className={s.warning}>Cette étape quittera son groupe parallèle.</p>
+							<p className={s.warning}>
+								{t("This step will leave its parallel group.", "Cette étape quittera son groupe parallèle.")}
+							</p>
 						)}
 					</Panel>
 				);
@@ -311,23 +332,25 @@ export function Studio({
 				const { index } = view;
 				return (
 					<Panel
-						title="Supprimer cette étape ?"
+						title={t("Delete this step?", "Supprimer cette étape ?")}
 						close={close}
 						footer={
 							<>
 								<button type="button" className={s.button} onClick={() => inspect(index)}>
-									Annuler
+									{t("Cancel", "Annuler")}
 								</button>
 								<button type="button" className={s.danger} onClick={() => apply({ kind: "remove", index })}>
-									Supprimer
+									{t("Delete", "Supprimer")}
 								</button>
 							</>
 						}
 					>
-						<strong>{stepTitle(steps[index])}</strong>
+						<strong>{stepTitle(steps[index], t)}</strong>
 						<p>
-							Les étapes restantes seront reliées automatiquement. Vous pourrez annuler cette modification dans
-							le canevas.
+							{t(
+								"The remaining steps will reconnect automatically. You can undo this change on the canvas.",
+								"Les étapes restantes seront reliées automatiquement. Vous pourrez annuler cette modification dans le canevas.",
+							)}
 						</p>
 					</Panel>
 				);
@@ -338,7 +361,11 @@ export function Studio({
 				const missing = parameters(flow).some((key) => !Object.hasOwn(values, key) || !values[key].trim());
 				return (
 					<Panel
-						title={launch ? "Lancer le workflow" : "Enregistrer la planification"}
+						title={
+							launch
+								? t("Run workflow", "Lancer le workflow")
+								: t("Save schedule", "Enregistrer la planification")
+						}
 						close={close}
 						footer={
 							<button
@@ -349,7 +376,9 @@ export function Studio({
 									if (verify()) submit(launch);
 								}}
 							>
-								{launch ? "Enregistrer et lancer" : "Enregistrer et activer"}
+								{launch
+									? t("Save and run", "Enregistrer et lancer")
+									: t("Save and enable", "Enregistrer et activer")}
 							</button>
 						}
 					>
@@ -357,28 +386,43 @@ export function Studio({
 						{projectControl}
 						{planned && (
 							<p className={s.warning}>
-								Planification active : {flow.cron} · {flow.zone}.
+								{t("Active schedule:", "Planification active :")} {flow.cron} · {flow.zone}.
 							</p>
 						)}
 						<p>
-							{steps.length} étape{steps.length > 1 ? "s" : ""} dans des sessions Pi privées. Mastra attend
-							toutes les réponses du groupe. Seul {"{{previous}}"} les transmet à l’étape suivante. Les agents
-							partagent les mêmes fichiers et peuvent utiliser des modèles payants.
+							{steps.length} {t("step", "étape")}
+							{steps.length > 1 ? "s" : ""}{" "}
+							{t(
+								"in private Pi sessions. Mastra waits for all replies in each group. Only",
+								"dans des sessions Pi privées. Mastra attend toutes les réponses du groupe. Seul",
+							)}{" "}
+							{"{{previous}}"}{" "}
+							{t(
+								"passes them to the next step. Agents share the same files and may use paid models.",
+								"les transmet à l’étape suivante. Les agents partagent les mêmes fichiers et peuvent utiliser des modèles payants.",
+							)}
 						</p>
 						<ol className={s.groups}>
 							{steps.map((item, index) =>
 								item.parallel ? null : (
 									<li key={item.key}>
-										{item.approval && <b>Votre accord · </b>}
+										{item.approval && <b>{t("Your approval ·", "Votre accord ·")} </b>}
 										{groupIndices(flow, index)
-											.map((i) => stepTitle(steps[i]))
+											.map((i) => stepTitle(steps[i], t))
 											.join(" + ")}
 									</li>
 								),
 							)}
 						</ol>
 						{inputs}
-						{missing && launch && <p className={s.note}>Renseignez les paramètres pour lancer le workflow.</p>}
+						{missing && launch && (
+							<p className={s.note}>
+								{t(
+									"Fill in the parameters to run the workflow.",
+									"Renseignez les paramètres pour lancer le workflow.",
+								)}
+							</p>
+						)}
 					</Panel>
 				);
 			}
@@ -386,7 +430,7 @@ export function Studio({
 	}
 	return (
 		<section
-			aria-label="Éditeur graphique Mastra"
+			aria-label={t("Mastra visual editor", "Éditeur graphique Mastra")}
 			className={s.studio}
 			ref={ref}
 			data-studio=""
@@ -399,11 +443,11 @@ export function Studio({
 						ref={home}
 						className={s.title}
 						type="button"
-						aria-label="Réglages du workflow"
+						aria-label={t("Workflow settings", "Réglages du workflow")}
 						title={`${project} · ${title}`}
 						onClick={() => show({ kind: "settings" })}
 					>
-						<span className={s.project}>{project || "Projet"} /</span>
+						<span className={s.project}>{project || t("Project", "Projet")} /</span>
 						<strong>{title}</strong>
 						<EditIcon />
 					</button>
@@ -411,8 +455,8 @@ export function Studio({
 						<button
 							type="button"
 							className={s.icon}
-							title="Annuler la dernière modification des étapes"
-							aria-label="Annuler la dernière modification"
+							title={t("Undo the last change to the steps", "Annuler la dernière modification des étapes")}
+							aria-label={t("Undo last change", "Annuler la dernière modification")}
 							disabled={!history.canUndo}
 							onClick={() => travel(true)}
 						>
@@ -421,8 +465,8 @@ export function Studio({
 						<button
 							type="button"
 							className={s.icon}
-							title="Rétablir"
-							aria-label="Rétablir"
+							title={t("Redo", "Rétablir")}
+							aria-label={t("Redo", "Rétablir")}
 							disabled={!history.canRedo}
 							onClick={() => travel(false)}
 						>
@@ -431,45 +475,45 @@ export function Studio({
 						<button
 							type="button"
 							className={s.button}
-							aria-label="Ajouter une étape"
-							title="Ajouter une étape"
+							aria-label={t("Add a step", "Ajouter une étape")}
+							title={t("Add a step", "Ajouter une étape")}
 							onClick={() => insert(steps.length - 1)}
 							disabled={steps.length >= 20}
 						>
 							<AddIcon />
-							<span>Étape</span>
+							<span>{t("Step", "Étape")}</span>
 						</button>
 						<button
 							type="button"
 							className={s.button}
-							aria-label="Simuler"
-							title="Simuler sans appeler de modèle"
+							aria-label={t("Simulate", "Simuler")}
+							title={t("Simulate without calling a model", "Simuler sans appeler de modèle")}
 							onClick={() => show({ kind: "simulate", index: 0 })}
 						>
 							<VisibilityIcon />
-							<span>Simuler</span>
+							<span>{t("Simulate", "Simuler")}</span>
 						</button>
 						<button
 							type="button"
 							className={s.button}
-							aria-label="Enregistrer"
-							title="Enregistrer le workflow"
+							aria-label={t("Save", "Enregistrer")}
+							title={t("Save workflow", "Enregistrer le workflow")}
 							onClick={save}
 						>
 							<CheckIcon />
-							<span>Enregistrer</span>
+							<span>{t("Save", "Enregistrer")}</span>
 						</button>
 						<button
 							type="button"
 							className={s.primary}
-							aria-label="Lancer"
-							title="Vérifier et lancer"
+							aria-label={t("Run", "Lancer")}
+							title={t("Review and run", "Vérifier et lancer")}
 							onClick={() => {
 								if (verify()) show({ kind: "launch" });
 							}}
 						>
 							<BoltIcon />
-							<span>Lancer</span>
+							<span>{t("Run", "Lancer")}</span>
 						</button>
 					</div>
 				</div>
@@ -500,7 +544,7 @@ export function Studio({
 					<button
 						type="button"
 						className={s.icon}
-						aria-label="Masquer le message"
+						aria-label={t("Dismiss message", "Masquer le message")}
 						onClick={() => {
 							setProblem("");
 							clearError();
@@ -510,7 +554,7 @@ export function Studio({
 					</button>
 				</div>
 			)}
-			{busy && <output className={s.issue}>Enregistrement…</output>}
+			{busy && <output className={s.issue}>{t("Saving…", "Enregistrement…")}</output>}
 		</section>
 	);
 }

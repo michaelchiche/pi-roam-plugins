@@ -69,17 +69,25 @@ it("limits sign-in to owners, keeps worker status read-only and ignores an excha
 			assert.equal(attempts, 0);
 			await assert.rejects(auth.start({}, c));
 			assert.equal(attempts, 1);
-			assert.match((await auth.statusNow({}, c)).error, /HTTP 403/);
+			assert.match((await auth.statusNow({}, c)).error, /Figma refused.*HTTP 403/);
 			assert.doesNotMatch(JSON.stringify(await status()), /private-error/);
-			async function start() {
-				const url = new URL((await auth.start({}, c)).authorizationUrl);
+			async function start(language?: "en" | "fr") {
+				const url = new URL((await auth.start({ language }, c)).authorizationUrl);
 				const callback = new URL(url.searchParams.get("redirect_uri")!);
 				callback.searchParams.set("state", url.searchParams.get("state")!);
 				callback.searchParams.set("code", "fake-code");
 				return callback.href;
 			}
+			const french = new URL(await start("fr"));
+			french.searchParams.set("state", "not-the-right-state");
+			const invalidFrench = await fetch(french);
+			assert.equal(invalidFrench.status, 400);
+			assert.match(await invalidFrench.text(), /ne correspond pas/);
 			const first = await start();
 			assert.equal((await status()).status, "pending");
+			const invalidEnglish = new URL(first);
+			invalidEnglish.searchParams.delete("code");
+			assert.match(await (await fetch(invalidEnglish)).text(), /exactly one authorization code/);
 			const delayed = auth.complete({ redirectUrl: first }, c);
 			await Promise.race([inFlight.promise, delayed.then(() => assert.fail("premature completion"))]);
 			await auth.logout({}, c);
@@ -138,7 +146,7 @@ it("does not load or silently rename a v1 registration with a different client i
 			assert.equal(await backend.bearerToken({}, ctx), null);
 			const status = await backend.statusNow({}, ctx);
 			assert.equal(status.signedIn, false);
-			assert.match(status.error, /Ancienne identité OAuth désactivée/);
+			assert.match(status.error, /previous OAuth identity is disabled/);
 		}, context);
 		assert.deepEqual(server.errors, []);
 	} finally {

@@ -5,7 +5,7 @@
 	min-inline-size: 0;
 }
 [data-code-snippet]:has(> .frame) > :not(.frame),
-[data-transcript-markdown] [data-hermes-paired] {
+[data-transcript-markdown] [data-satochiche-paired] {
 	display: none;
 }
 .frame {

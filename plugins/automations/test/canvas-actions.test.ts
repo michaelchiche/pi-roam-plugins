@@ -86,7 +86,7 @@ it("removes a leader, member or singleton without merging neighbours or losing t
 	assert.deepEqual(apply(steps, { kind: "remove", index: 1 }), [block(11), guarded(33), member(44), block(55)]);
 	assert.deepEqual(apply(steps, { kind: "remove", index: 2 }), [block(11), guarded(22), member(44), block(55)]);
 	assert.deepEqual(apply(steps, { kind: "remove", index: 0 }), steps.slice(1));
-	assert.throws(() => apply([guarded(22)], { kind: "remove", index: 0 }), /au moins une étape/);
+	assert.throws(() => apply([guarded(22)], { kind: "remove", index: 0 }), /at least one step/);
 });
 
 it("splits a leader or a member after its peers, preserving approval on both sides", () => {
@@ -104,7 +104,7 @@ it("splits a leader or a member after its peers, preserving approval on both sid
 		guarded(33),
 		block(55),
 	]);
-	assert.throws(() => apply(steps, { kind: "split", index: 0 }), /déjà seule/);
+	assert.throws(() => apply(steps, { kind: "split", index: 0 }), /already alone/);
 });
 
 it("moves a step into a group in either direction, including via a target member", () => {
@@ -128,8 +128,8 @@ it("moves a step into a group in either direction, including via a target member
 
 it("refuses to bypass an approval, including for a member without its own approval flag", () => {
 	for (const index of [1, 2, 3]) {
-		assert.throws(() => apply(steps, { kind: "parallel", index, target: 4 }), /accord.*groupe cible/);
-		assert.throws(() => apply(steps, { kind: "parallel", index, target: 1 }), /même groupe/);
+		assert.throws(() => apply(steps, { kind: "parallel", index, target: 4 }), /approval.*target group/);
+		assert.throws(() => apply(steps, { kind: "parallel", index, target: 1 }), /same group/);
 	}
 });
 
@@ -165,7 +165,7 @@ it("refuses existing all-to-all connections with an insertion hint and rejects c
 		[0, 3],
 		[2, 4],
 	]) {
-		assert.throws(() => apply(steps, { kind: "connect", from, to }), /existe déjà.*Insérez/);
+		assert.throws(() => apply(steps, { kind: "connect", from, to }), /already exists.*Insert/);
 	}
 	for (const [from, to] of [
 		[0, 0],
@@ -180,36 +180,36 @@ it("refuses existing all-to-all connections with an insertion hint and rejects c
 it("enforces 1–3 steps per group and 1–20 overall, including after merges and batch inserts", () => {
 	const full = Array.from({ length: 20 }, (_, i) => block(i));
 	assert.deepEqual(apply(full.slice(0, 19), { kind: "insert", after: 18, blocks: [block(19)] }), full);
-	assert.throws(() => apply(full, { kind: "duplicate", index: 0, key: 20 }), /20 étapes/);
+	assert.throws(() => apply(full, { kind: "duplicate", index: 0, key: 20 }), /20 steps/);
 	for (const kind of ["insert", "branch"] as const) {
-		assert.throws(() => apply(full.slice(0, 19), { kind, after: 0, blocks: [block(19), block(20)] }), /20 étapes/);
+		assert.throws(() => apply(full.slice(0, 19), { kind, after: 0, blocks: [block(19), block(20)] }), /20 steps/);
 		for (const blocks of [[], full.slice(0, 4)]) {
-			assert.throws(() => apply(steps, { kind, after: -1, blocks }), /1 et 3/);
+			assert.throws(() => apply(steps, { kind, after: -1, blocks }), /one to three/);
 		}
 	}
-	assert.throws(() => apply(steps, { kind: "branch", after: 0, blocks: [block(1)] }), /Trois étapes/);
-	assert.throws(() => apply(steps, { kind: "parallel", index: 4, target: 3 }), /Trois étapes/);
+	assert.throws(() => apply(steps, { kind: "branch", after: 0, blocks: [block(1)] }), /three steps/);
+	assert.throws(() => apply(steps, { kind: "parallel", index: 4, target: 3 }), /three steps/);
 });
 
 it("rejects stale or non-integral positions and only allows -1 for the trigger", () => {
 	for (const index of [-2, -1, 0.5, 5, Number.NaN]) {
-		assert.throws(() => apply(steps, { kind: "remove", index }), /Étape introuvable/);
-		assert.throws(() => apply(steps, { kind: "parallel", index: 0, target: index }), /Étape introuvable/);
-		assert.throws(() => apply(steps, { kind: "connect", from: 0, to: index }), /Étape introuvable/);
+		assert.throws(() => apply(steps, { kind: "remove", index }), /Step not found/);
+		assert.throws(() => apply(steps, { kind: "parallel", index: 0, target: index }), /Step not found/);
+		assert.throws(() => apply(steps, { kind: "connect", from: 0, to: index }), /Step not found/);
 		if (index === -1) continue;
-		assert.throws(() => apply(steps, { kind: "connect", from: index, to: 4 }), /Étape introuvable/);
-		assert.throws(() => apply(steps, { kind: "insert", after: index, blocks: [block(1)] }), /Étape introuvable/);
+		assert.throws(() => apply(steps, { kind: "connect", from: index, to: 4 }), /Step not found/);
+		assert.throws(() => apply(steps, { kind: "insert", after: index, blocks: [block(1)] }), /Step not found/);
 	}
 });
 
 it("rejects malformed source groups or conflicting React keys instead of silently repairing them", () => {
 	const edit: Edit = { kind: "duplicate", index: 0, key: 11 };
-	assert.throws(() => apply([], edit), /au moins une/);
-	assert.throws(() => apply([member(1)], edit), /première étape/);
-	assert.throws(() => apply([block(1), { ...member(2), approval: true }], edit), /accord/);
-	assert.throws(() => apply([block(1), member(2), member(3), member(4)], edit), /Trois étapes/);
-	assert.throws(() => apply([block(1), block(1)], edit), /clé unique/);
-	assert.throws(() => apply(steps, edit), /clé unique/);
-	assert.throws(() => apply(steps, { kind: "branch", after: -1, blocks: [block(33)] }), /clé unique/);
-	assert.throws(() => apply(steps, { kind: "insert", after: 2, blocks: [block(1), block(1)] }), /clé unique/);
+	assert.throws(() => apply([], edit), /at least one/);
+	assert.throws(() => apply([member(1)], edit), /first step/);
+	assert.throws(() => apply([block(1), { ...member(2), approval: true }], edit), /approval/);
+	assert.throws(() => apply([block(1), member(2), member(3), member(4)], edit), /three steps/);
+	assert.throws(() => apply([block(1), block(1)], edit), /unique key/);
+	assert.throws(() => apply(steps, edit), /unique key/);
+	assert.throws(() => apply(steps, { kind: "branch", after: -1, blocks: [block(33)] }), /unique key/);
+	assert.throws(() => apply(steps, { kind: "insert", after: 2, blocks: [block(1), block(1)] }), /unique key/);
 });

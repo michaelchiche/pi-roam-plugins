@@ -1,8 +1,8 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "hermes.titles",
+	"name": "satochiche.titles",
 	"version": "0.1.0",
-	"title": "Titres des sessions",
-	"description": "Génère et actualise les titres des sessions dans Global et tous les projets, en respectant les titres personnalisés.",
+	"title": "Session titles",
+	"description": "Generate and update session titles across Global and all projects while preserving custom names.",
 	"icon": "title"
 }

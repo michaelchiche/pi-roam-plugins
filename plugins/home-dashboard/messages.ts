@@ -6,13 +6,13 @@ export const messages = home.messages({
 			`${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, ${name}`,
 		start: "New session",
 		caughtUp: "All caught up",
-		next: "What finishes next shows up here.",
+		next: "New replies will appear here.",
 		waiting: (n: number, more: boolean) =>
 			n === 0 && !more
-				? "Nothing waits for you."
+				? "Nothing needs your attention."
 				: `${n}${more ? "+" : ""} ${n === 1 && !more ? "item needs" : "items need"} your attention.`,
 		working: (n: number, more: boolean) =>
-			n === 1 && !more ? "One session is working." : `${n}${more ? "+" : ""} sessions are working.`,
+			n === 1 && !more ? "One active session." : `${n}${more ? "+" : ""} active sessions.`,
 		pending: "Needs your attention",
 		unread: "New reply",
 		needsYou: "Waiting for you",
@@ -21,7 +21,7 @@ export const messages = home.messages({
 		inbox: "Open inbox",
 		active: "Working now",
 		inProgress: "Working",
-		earlier: "Earlier",
+		earlier: "Recent sessions",
 		all: "All sessions",
 		fewer: "Show less",
 		more: "Show more",

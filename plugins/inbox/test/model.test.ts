@@ -4,7 +4,7 @@ import { NO_TIME, type RequestId, type RequestView } from "@earendil-works/pi-ro
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { collect, destination, groups, isReport, matches, reconcile, reportInfo, source } from "../model.ts";
 
-function row(name: string, type = "hermes.ask.choice"): RequestView {
+function row(name: string, type = "satochiche.ask.choice"): RequestView {
 	return {
 		request: name as RequestId,
 		type,
@@ -30,21 +30,26 @@ function row(name: string, type = "hermes.ask.choice"): RequestView {
 const a = row("a"),
 	b = row("b", "other.approval"),
 	c = row("c", "other.alert");
-const report = row("rapport", "hermes.reports.report");
-const alert = row("incident", "hermes.reports.alert");
+const report = row("rapport", "satochiche.reports.report");
+const alert = row("incident", "satochiche.reports.alert");
 const rows = [a, report, b, alert, c];
 const lists = groups(rows, "waiting");
 
-it("décisions en premier, ordre conservé, historique sans regroupement", () => {
+it("Decisions come first, preserving order and leaving history ungrouped", () => {
 	assert.deepEqual(lists, { decide: [a, b, c], readGroup: [report, alert], history: [] });
 	assert.deepEqual(groups(rows, "history"), { decide: [], readGroup: [], history: rows });
-	assert.equal(isReport({ type: "hermes.reports.report" }), true);
+	assert.equal(isReport({ type: "satochiche.reports.report" }), true);
 	assert.equal(isReport(b), false);
 	assert.equal(isReport(c), false);
 	assert.equal(reportInfo(alert)?.alert, true);
 });
 
-it("résumé de veille typé : le texte d’une question n’en fait jamais une alerte", () => {
+it("Alert headings work in English and French and never reclassify questions", () => {
+	assert.deepEqual(reportInfo({ ...report, input: { heading: "Tests · Alert", summary: "  Check failed  " } }), {
+		alert: true,
+		summary: "Check failed",
+	});
+	assert.equal(reportInfo({ ...report, input: { heading: "Not an Alert" } })?.alert, false);
 	const input = { heading: "25/12 13:15 · Alerte", summary: "   Échec du test  " };
 	assert.deepEqual(reportInfo({ ...report, input }), { alert: true, summary: "Échec du test" });
 	assert.equal(reportInfo({ ...report, input: { heading: "Changements", summary: "Alerte" } })?.alert, false);
@@ -55,7 +60,7 @@ it("résumé de veille typé : le texte d’une question n’en fait jamais une 
 	assert.equal(matches({ ...report, input, available: false }, "Demo", "echec"), false);
 });
 
-it("recherche sans casse ni accents, projet et session sans doublon", () => {
+it("Case- and accent-insensitive search and deduplicated source names", () => {
 	const name = source(a, "Global", "Veille");
 	assert.equal(name, "Demo › Lecteur");
 	assert.equal(source({ ...report, place: "Root" }, "Global", "Veille"), "Veille");
@@ -65,7 +70,7 @@ it("recherche sans casse ni accents, projet et session sans doublon", () => {
 	assert.ok(!matches(a, name, "inconnu"));
 });
 
-it("liens : session autorisée ou entrée publiée avec adresse exacte", () => {
+it("Link only to an authorized session or an exact published entry", () => {
 	const conversation = { session: ids.session("session"), key: "1", entry: "25" };
 	assert.deepEqual(destination({ ...a, conversation }), {
 		kind: "entry",
@@ -85,7 +90,7 @@ it("liens : session autorisée ou entrée publiée avec adresse exacte", () => {
 		}
 });
 
-it("sélection conservée si possible, puis prochaine décision survivante, même après une arrivée", () => {
+it("Preserve the selection or advance to the next surviving decision despite new arrivals", () => {
 	const selection = reconcile(undefined, lists, true);
 	assert.ok(selection);
 	assert.equal(selection.id, a.request);
@@ -96,7 +101,7 @@ it("sélection conservée si possible, puis prochaine décision survivante, mêm
 	assert.equal(reconcile(selection, groups([fresh, report], "waiting"), false)?.id, fresh.request);
 });
 
-it("pas de consultation implicite à la fin, sur téléphone ou dans l’historique", () => {
+it("Never open a report implicitly, on mobile, or in history", () => {
 	const news = groups([report, alert], "waiting");
 	assert.equal(reconcile(undefined, lists, false), undefined);
 	assert.equal(reconcile(undefined, news, true), undefined);
@@ -112,7 +117,7 @@ it("pas de consultation implicite à la fin, sur téléphone ou dans l’histori
 	);
 });
 
-it("compteur exact sur plusieurs pages, sans doublons ni conservation des contenus dans le rail", async () => {
+it("Count across pages without duplicates or retaining content in the rail", async () => {
 	const read = async (after?: RequestId) =>
 		after === undefined ? { rows: [a, report, b], next: b.request } : { rows: [b, alert, c] };
 	assert.deepEqual(await collect(read, true, () => true), { rows, decisions: 3 });
@@ -127,7 +132,7 @@ it("compteur exact sur plusieurs pages, sans doublons ni conservation des conten
 	);
 });
 
-it("la lecture s’arrête si obsolète et refuse un cycle de curseurs", async () => {
+it("Stop superseded reads and reject cursor cycles", async () => {
 	let calls = 0;
 	const cycle = async (after?: RequestId) => {
 		calls++;
@@ -137,7 +142,7 @@ it("la lecture s’arrête si obsolète et refuse un cycle de curseurs", async (
 	assert.equal(calls, 1);
 	await assert.rejects(
 		collect(cycle, true, () => true),
-		/Curseur/,
+		/Repeated inbox cursor/,
 	);
 	assert.equal(calls, 4);
 });

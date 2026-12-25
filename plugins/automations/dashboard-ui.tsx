@@ -2,12 +2,15 @@ import { Button, Field, Input, Switch } from "@earendil-works/elanor-react";
 import { ErrorLine } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import s from "./dashboard.module.css";
+import { diagnostic } from "./diagnostics.ts";
+import { english, type Text, useText } from "./language.ts";
 import type { Command, Flow, Project } from "./model.ts";
 
 export type Act = (cmd: Command) => Promise<void>;
 
 /** A refusal belongs under the control that issued it, not to the next screen. */
 export function useTask() {
+	const t = useText();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string>();
 	async function perform(task: () => Promise<void>) {
@@ -22,11 +25,11 @@ export function useTask() {
 			setBusy(false);
 		}
 	}
-	return { busy, error, perform, clear: () => setError(undefined) };
+	return { busy, error: error && diagnostic(error, t), perform, clear: () => setError(undefined) };
 }
 
-export function projectName(projects: Project[], id: string) {
-	return projects.find((p) => p.id === id)?.name ?? "Projet indisponible";
+export function projectName(projects: Project[], id: string, t: Text = english) {
+	return projects.find((p) => p.id === id)?.name ?? t("Project unavailable", "Projet indisponible");
 }
 
 export function isWorkflow(flow: Flow) {
@@ -92,12 +95,13 @@ export function FormActions({
 	task: ReturnType<typeof useTask>;
 	disabled?: boolean;
 }) {
+	const t = useText();
 	return (
 		<div className={s.footer}>
 			<ErrorLine text={task.error} />
 			<div className={s.row}>
 				<Button hierarchy="tertiary" onClick={back} disabled={task.busy}>
-					Annuler
+					{t("Cancel", "Annuler")}
 				</Button>
 				<Button type="submit" pending={task.busy} disabled={disabled}>
 					{label}

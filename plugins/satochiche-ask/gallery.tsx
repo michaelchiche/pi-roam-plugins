@@ -1,18 +1,22 @@
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useRef, useState } from "react";
 import styles from "./gallery.module.css";
 import { type ImageChoice, ImageDialog } from "./image-dialog.tsx";
+import { messages } from "./messages.ts";
 
 function Slide({ image }: { image: ImageChoice }) {
+	const { t } = useMessages(messages);
 	const [broken, setBroken] = useState(false);
 	return broken ? (
-		<output>Aperçu indisponible : {image.alt}</output>
+		<output>{t("unavailable", image.alt)}</output>
 	) : (
 		<img src={image.src} alt={image.alt} draggable={false} onError={() => setBroken(true)} />
 	);
 }
 
 function Arrow({ previous, onClick }: { previous?: boolean; onClick: () => void }) {
-	const label = previous ? "Image précédente" : "Image suivante";
+	const { t } = useMessages(messages);
+	const label = previous ? t("previous") : t("next");
 	return (
 		<button type="button" className={styles.arrow} aria-label={label} title={label} onClick={onClick}>
 			<svg
@@ -40,13 +44,14 @@ type Props = {
 };
 
 export function Gallery({ images, index, navigate, dismiss }: Props) {
+	const { t } = useMessages(messages);
 	const start = useRef<{ id: number; x: number; y: number } | null>(null);
 	const image = images[index];
 	const multiple = images.length > 1;
 	const step = (delta: number) => navigate((index + delta + images.length) % images.length);
 	return (
 		<ImageDialog
-			label="Galerie d’images"
+			label={t("gallery")}
 			dismiss={dismiss}
 			onKeyDown={(event) => {
 				if (!multiple || event.altKey || event.ctrlKey || event.metaKey) return;

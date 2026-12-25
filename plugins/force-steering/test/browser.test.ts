@@ -17,6 +17,7 @@ import {
 	SHOTS,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
+	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 
 for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
@@ -37,7 +38,7 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 					.replace("fauxProvider({ provider:", "fauxProvider({ tokensPerSecond: 50, provider:")
 					.replace(
 						"faux.setResponses([answerOf(",
-						`faux.setResponses([answerOf(JSON.stringify(context.messages.at(-1)).includes("ManuelA") ? "Arrêt manuel. ".repeat(560) : JSON.stringify(context.messages).includes("ConsigneB") ? "~~~json\\n" + JSON.stringify(context.messages.at(-1)) + "\\n~~~" : `,
+						`faux.setResponses([answerOf(JSON.stringify(context.messages.at(-1)).includes("List the changes") ? "The latest release adds dark mode, keyboard shortcuts and faster search. ".repeat(80) : JSON.stringify(context.messages).includes("Focus on dark mode") ? "~~~json\\n" + JSON.stringify(context.messages.at(-1)) + "\\n~~~" : `,
 					),
 			);
 			const fixture = await mkdtemp(join(tmpdir(), "steering-plugin-"));
@@ -50,7 +51,13 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 				{
 					plugins: [fixture],
 					shipped: [providerDir],
-					as: owner,
+					as: async (server, ctx) => {
+						// Use a synthetic name instead of the test machine’s login in screenshots.
+						const account = await owner(server, ctx);
+						const name = "Alex";
+						await (await thingsStore(server.host, ctx)).renamePerson({ person: account.person, name }, ctx);
+						return { ...account, name };
+					},
 					viewport: DESKTOP,
 					colorScheme: "dark",
 				},
@@ -58,15 +65,28 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 			);
 			const { browser: b, server, as: by } = page;
 			try {
+				await b.call("Emulation.setUserAgentOverride", {
+					userAgent: await b.evaluate<string>("navigator.userAgent"),
+					acceptLanguage: "en-US,en",
+				});
 				const workspace = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+				const releaseNotes = [
+					"The new release makes it easier to work at night. Dark mode now follows your system preferences, and you can switch themes at any time.",
+					"## Keyboard shortcuts",
+					"Find any action in the command palette and assign a shortcut that fits your workflow. Your choices follow you across devices.",
+					"## Search",
+					"Find a conversation by title or search within a project. Search results now include a preview of each matching message.",
+				]
+					.join("\n\n")
+					.repeat(18);
 				const provider = await testModelProvider(
 					server,
 					{
 						workspace,
 						by,
 						script: [
-							mode !== "tool" ? "Réponse lente. ".repeat(560) : callAnswer("bash", { command: "sleep 40" }),
-							mode === "streaming" ? "Réponse lente. ".repeat(560) : "Trop tard",
+							mode !== "tool" ? releaseNotes : callAnswer("bash", { command: "sleep 40" }),
+							mode === "streaming" ? releaseNotes : "Too late",
 						],
 					},
 					context,
@@ -95,40 +115,49 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 				const path = `/w/${workspace}/${session}?app=pi.coding.app`;
 				if (["immediate", "delayed", "tool"].includes(mode)) {
 					await page.open(`${path}&modal=pi.chrome.me/preferences`);
-					const pref = '[data-preference-choice="hermes.steering.timing"]';
-					await b.wait(`document.querySelector('${pref}')?.innerText.includes('Manuel')`);
+					const pref = '[data-preference-choice="satochiche.steering.timing"]';
+					await b.wait(`document.querySelector('${pref}')?.innerText.includes('Manual')`);
 					await b.click(pref);
 					const seconds = mode === "delayed" ? 10 : 0;
 					await b.wait(`document.querySelector('[data-pick-option="${seconds}"]')`);
+					await b.settled(`[data-pick-option="${seconds}"]`);
 					await b.screenshot(join(SHOTS, `settings-${mode}.png`));
 					await b.click(`[data-pick-option="${seconds}"]`);
 					await b.wait(
-						`document.querySelector('${pref}')?.innerText.includes('${seconds ? "Après 10 s" : "Immédiat"}')`,
+						`document.querySelector('${pref}')?.innerText.includes('${seconds ? "After 10 s" : "Immediately"}')`,
 					);
+					if (mode === "delayed") {
+						await b.click('[data-preference-choice="pi.chrome.language"]');
+						await b.click('[data-pick-option="fr"]');
+						await b.wait(`document.querySelector('${pref}')?.innerText.includes('Après 10 s')`);
+					}
 				}
 				await page.open(path);
 				const stopped = '[data-transcript-marker="stopped"]';
 				const forced = "[data-steering-forced]";
 				if (mode === "streaming") {
-					await b.type("[data-message]", "ManuelA");
+					await b.type("[data-message]", "List the changes");
 					await b.click("[data-composer-send]");
-					await b.wait(`document.body.innerText.includes('Arrêt manuel.')`);
+					await b.wait(`document.body.innerText.includes('The latest release')`);
 					await b.click("[data-composer-stop]");
 					await b.wait(`document.querySelector('${stopped}')`);
 					assert.equal(await b.text(stopped), "Stopped");
 				}
-				await b.type("[data-message]", "Réponds au test.");
+				await b.type(
+					"[data-message]",
+					mode === "tool" ? "Wait 40 seconds before drafting the release notes" : "Draft the release notes",
+				);
 				await b.click("[data-composer-send]");
-				await b.wait(`document.body.innerText.includes('${mode !== "tool" ? "Réponse lente" : "sleep 40"}')`);
+				await b.wait(`document.body.innerText.includes('${mode !== "tool" ? "The new release" : "sleep 40"}')`);
 				const button = "[data-force-steering]";
 				const visible = `document.querySelector('${button}')`;
 				assert.equal(await b.evaluate(`!!${visible}`), false);
 				if (mode === "tool") {
-					await b.type("[data-message]", "Première correction");
+					await b.type("[data-message]", "Keep it short");
 					await b.click("[data-composer-send]");
 					await b.wait(`document.querySelector('[data-steering-notice]')`);
 				}
-				await b.type("[data-message]", "ConsigneB");
+				await b.type("[data-message]", "Focus on dark mode");
 				const sent = Date.now();
 				if (mode === "shortcut") {
 					for (const type of ["keyDown", "keyUp"])
@@ -148,10 +177,15 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 					if (mode === "tool") {
 						await b.wait(`document.querySelector('[data-force-count]')?.innerText === '2'`);
 						await b.wait(`document.querySelector('[data-steering-notice]')`);
+						assert.match(await b.text("[data-steering-notice]"), /Automatic steering paused/);
+						assert.match(
+							(await b.evaluate(`${visible}.getAttribute('aria-description')`)) as string,
+							/Running: bash/,
+						);
 					}
 					assert.equal(
 						await b.evaluate(`${visible}.getAttribute('aria-label')`),
-						mode === "tool" ? "Forcer les 2 messages" : "Forcer maintenant",
+						mode === "tool" ? "Force all 2 messages" : "Force now",
 					);
 					assert.equal(
 						await b.evaluate(`${visible}.parentElement.querySelectorAll('[data-transcript-action]').length`),
@@ -163,10 +197,11 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 						),
 						true,
 					);
-					await b.type("[data-message]", "BrouillonC");
+					await b.type("[data-message]", "Add a link to the guide");
 					await b.screenshot(join(SHOTS, `steering-${mode}-desktop.png`));
 					await b.size(PHONE);
 					await b.colorScheme("light");
+					await b.settled(inline);
 					await b.screenshot(join(SHOTS, `steering-${mode}-phone.png`));
 					if (mode === "streaming") {
 						await b.size(DESKTOP);
@@ -179,7 +214,7 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 							bar.remove();
 						})()`);
 						await b.wait(`document.querySelector('[data-composer-below] ${button}')`);
-						assert.equal(await b.text(button), "Forcer maintenant");
+						assert.equal(await b.text(button), "Force now");
 						await b.evaluate(`void window.restoreToolbar()`);
 						await b.wait(`document.querySelector('${inline}')`);
 						assert.equal(await b.evaluate(`document.querySelectorAll('${button}').length`), 1);
@@ -199,13 +234,15 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 					if (mode === "tool") {
 						const sheet = "[data-steering-confirm]";
 						await b.wait(`document.querySelector('${sheet}')?.innerText.includes('bash')`);
+						assert.match(await b.text(sheet), /Interrupt the current task/);
+						await b.settled("[data-things-confirm-go]");
 						await b.screenshot(join(SHOTS, "confirm.png"));
 						await b.click("[data-things-confirm-cancel]");
 						await b.wait(`!document.querySelector('${sheet}')`);
 						await b.click(inline);
 						await b.click("[data-things-confirm-go]");
 					}
-				} else await b.type("[data-message]", "BrouillonC");
+				} else await b.type("[data-message]", "Add a link to the guide");
 				// An inner content block also ends with a closing brace while the model is streaming.
 				const answer = 'article[data-transcript-answer="final"] [data-transcript-markdown] pre code';
 				await b.wait(`document.querySelector('${answer}')`);
@@ -213,9 +250,9 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 				assert.ok(Date.now() - start < (mode === "delayed" ? 20000 : 10000));
 				const code = await b.text(answer);
 				assert.equal(JSON.parse(code).role, "user");
-				assert.equal(code.split("ConsigneB").length, 2);
+				assert.equal(code.split("Focus on dark mode").length, 2);
 				assert.equal(await b.evaluate(`!!${visible}`), false);
-				assert.match(await b.text("[data-message]"), /BrouillonC/);
+				assert.match(await b.text("[data-message]"), /Add a link to the guide/);
 				assert.equal(
 					await b.evaluate(`document.querySelectorAll('[data-transcript-user]').length`),
 					mode === "streaming" || mode === "tool" ? 3 : 2,
@@ -224,10 +261,10 @@ for (const mode of ["streaming", "tool", "shortcut", "immediate", "delayed"])
 					assert.equal(await b.evaluate("window.sawSpinner"), true);
 					const labels = `Array.from(document.querySelectorAll('${stopped}'), el => el.innerText.trim())`;
 					await b.screenshot(join(SHOTS, "steering-markers.png"));
-					assert.deepEqual(await b.evaluate(labels), ["Stopped", "Steering forcé"]);
+					assert.deepEqual(await b.evaluate(labels), ["Stopped", "Forced steering"]);
 					await b.reload();
 					await b.wait(`document.querySelector('${forced}')`);
-					assert.deepEqual(await b.evaluate(labels), ["Stopped", "Steering forcé"]);
+					assert.deepEqual(await b.evaluate(labels), ["Stopped", "Forced steering"]);
 					await b.size(PHONE);
 					await b.screenshot(join(SHOTS, "steering-markers-phone.png"));
 				}

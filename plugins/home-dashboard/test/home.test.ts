@@ -20,7 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 
 async function open(t: TestContext, guest = false) {
-	const fixture = await mkdtemp(join(tmpdir(), "hermes-home-"));
+	const fixture = await mkdtemp(join(tmpdir(), "satochiche-home-"));
 	t.after(() => rm(fixture, { recursive: true, force: true }));
 	await cp(join(import.meta.dirname, ".."), fixture, {
 		recursive: true,
@@ -51,17 +51,23 @@ it(
 		assert.equal(await b.evaluate(`!!document.querySelector('[data-session-home]')`), false);
 		const provider = await testModelProvider(
 			server,
-			{ workspace, by, name: "Faux", script: [callAnswer("bash", { command: "sleep 5" }), "Done."] },
+			{ workspace, by, name: "Personal", script: [callAnswer("bash", { command: "sleep 5" }), "Done."] },
 			context,
 		);
-		await testModelProvider(server, { workspace, by, name: "Faux Studio" }, context);
+		await testModelProvider(server, { workspace, by, name: "Work" }, context);
+		await b.call("Emulation.setUserAgentOverride", {
+			userAgent: await b.evaluate<string>("navigator.userAgent"),
+			acceptLanguage: "fr-FR,fr",
+		});
+		await page.open("/?app=pi.home.app");
+		await b.wait(`document.querySelector('[data-home-source]')?.innerText.includes('2 modèles')`);
 		const sessions: WorkspaceId[] = [];
 		for (const name of [
 			"Homepage",
-			"Révision du thème et des espacements dans les listes de sessions récentes sur tablette",
-			"Pi Factory",
-			"T3",
-			"Pi Theme",
+			"Review the theme and spacing for the recent sessions list on tablets",
+			"Review pull requests",
+			"Update release notes",
+			"Check contrast in dark mode",
 		]) {
 			const session = await server.host.root(
 				async (ctx) =>
@@ -86,8 +92,9 @@ it(
 			);
 			sessions.push(session);
 		}
-		await b.call("Page.addScriptToEvaluateOnNewDocument", {
-			source: `Object.defineProperty(navigator, 'languages', {get: () => ['fr-FR', 'fr']})`,
+		await b.call("Emulation.setUserAgentOverride", {
+			userAgent: await b.evaluate<string>("navigator.userAgent"),
+			acceptLanguage: "en-US,en",
 		});
 		await page.open("/");
 		const board = `document.querySelector('[data-session-home]')`;
@@ -96,7 +103,7 @@ it(
 		await b.wait(`document.querySelector('[data-home-empty] h2') && ${rows} === 3`);
 		assert.equal(await b.evaluate(classic), 0);
 		assert.equal((await b.text("[data-session-home] h1")).includes(by.name), true);
-		await b.wait(`document.querySelector('[data-home-source]')?.innerText.includes('2 modèle')`);
+		await b.wait(`document.querySelector('[data-home-source]')?.innerText.includes('2 models')`);
 		await b.click('[data-home-list="earlier"] button');
 		assert.equal(await b.evaluate(rows), sessions.length);
 		await b.click(`[data-home-session="${sessions[4]}"]`);
@@ -111,7 +118,7 @@ it(
 		assert.equal(await b.evaluate(`document.querySelectorAll('[data-home-session="${sessions[4]}"]').length`), 1);
 		assert.equal(
 			await b.evaluate(
-				`Array.from(document.querySelectorAll('[data-home-list="earlier"] [data-home-session] span[title="Sans projet"]')).every(el => el.scrollWidth <= el.clientWidth)`,
+				`Array.from(document.querySelectorAll('[data-home-list="earlier"] [data-home-session] span[title="No project"]')).every(el => el.scrollWidth <= el.clientWidth)`,
 			),
 			true,
 		);
@@ -151,16 +158,16 @@ it(
 					Question,
 					{
 						workspace,
-						input: { question: "Vérifier cette demande de test ?" },
-						why: "Test de l’accueil",
-						by: { kind: "plugin", plugin: ids.plugin("hermes.home") },
+						input: { question: "Review this test request?" },
+						why: "Dashboard test",
+						by: { kind: "plugin", plugin: ids.plugin("satochiche.home") },
 						to: [by.person],
 					},
 					ctx,
 				),
 			context,
 		);
-		await b.wait(`document.querySelector('[data-home-inbox]')?.innerText.includes('Une demande')`);
+		await b.wait(`document.querySelector('[data-home-inbox]')?.innerText.includes('One pending request')`);
 		await b.click("[data-home-inbox]");
 		await b.wait(`location.href.includes('~inbox') && !${board}`);
 		await b.back();

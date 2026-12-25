@@ -1,44 +1,45 @@
 import { Button } from "@earendil-works/elanor-react";
-import { ErrorLine, useAction, useHeld, useMe } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, useAction, useHeld, useMe, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { FigmaAuth } from "./contract.ts";
+import { messages } from "./messages.ts";
 import styles from "./settings.module.css";
 
 const PARAMS = {} as const;
 const READS = ["signedIn", "status", "authorizationUrl", "error", "clientName"] as const;
 
 export function FigmaSettingsSection() {
+	const { t } = useMessages(messages);
 	const me = useMe();
-	if (!me) return <p>Chargement…</p>;
-	if (me.kind !== "person" || !me.owner)
-		return <p>Seul un propriétaire de Pi peut gérer la connexion Figma partagée.</p>;
+	if (!me) return <p>{t("loading")}</p>;
+	if (me.kind !== "person" || !me.owner) return <p>{t("ownerOnly")}</p>;
 	return <OwnerSettings />;
 }
 
 function OwnerSettings() {
+	const { t, locale } = useMessages(messages);
+	const language = locale?.split("-")[0] === "fr" ? "fr" : "en";
 	const hold = useHeld(FigmaAuth, PARAMS, READS);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	if (!held) return <p>Chargement…</p>;
+	if (!held) return <p>{t("loading")}</p>;
 	const { data, plain } = held;
 	const pending = data.status === "pending";
 	return (
 		<div className={styles.section} data-testid="figma-mcp-settings">
-			<p className={styles.intro}>
-				Le compte Figma est partagé par les projets de ce Pi. Les jetons restent dans le coffre de Pi.
-			</p>
+			<p className={styles.intro}>{t("intro")}</p>
 			<output className={styles.status}>
-				{pending ? "Autorisation Figma en attente" : data.signedIn ? "Connecté à Figma" : "Non connecté"}
+				{pending ? t("pending") : data.signedIn ? t("signedIn") : t("signedOut")}
 			</output>
 			<div className={styles.row}>
 				<Button
 					type="button"
 					hierarchy={pending ? "secondary" : "primary"}
 					disabled={action.pending}
-					onClick={() => void action.run((ctx) => plain.start({}, ctx))}
+					onClick={() => void action.run((ctx) => plain.start({ language }, ctx))}
 				>
-					{pending ? "Relancer la connexion" : data.signedIn ? "Changer de compte" : "Se connecter à Figma"}
+					{pending ? t("restart") : data.signedIn ? t("switchAccount") : t("connect")}
 				</Button>
 				{(data.signedIn || pending) && (
 					<Button
@@ -47,14 +48,14 @@ function OwnerSettings() {
 						disabled={action.pending}
 						onClick={() => void action.run((ctx) => plain.logout({}, ctx))}
 					>
-						{data.signedIn ? "Déconnecter" : "Annuler"}
+						{data.signedIn ? t("disconnect") : t("cancel")}
 					</Button>
 				)}
 			</div>
 			{pending && data.authorizationUrl && (
 				<>
 					<a className={styles.link} href={data.authorizationUrl} target="_blank" rel="noreferrer">
-						Autoriser {data.clientName} sur Figma
+						{t("authorize", data.clientName)}
 					</a>
 					<ReturnAddress
 						key={data.authorizationUrl}
@@ -63,13 +64,14 @@ function OwnerSettings() {
 					/>
 				</>
 			)}
-			<ErrorLine text={data.error || action.error} />
+			<ErrorLine text={data.error ? t.render(data.error) : action.error} />
 		</div>
 	);
 }
 
 // The field belongs to one authorization attempt. Erase it on submit, timeout or replacement.
 function ReturnAddress({ busy, onConfirm }: { busy: boolean; onConfirm: (url: string) => void }) {
+	const { t } = useMessages(messages);
 	const [url, setUrl] = useState("");
 	return (
 		<form
@@ -81,12 +83,9 @@ function ReturnAddress({ busy, onConfirm }: { busy: boolean; onConfirm: (url: st
 				setUrl("");
 			}}
 		>
-			<p className={styles.help}>
-				Si la page locale ne s’ouvre pas après l’autorisation, colle son adresse complète ici. Ne la partage pas
-				dans la discussion.
-			</p>
+			<p className={styles.help}>{t("help")}</p>
 			<label>
-				Adresse de retour Figma
+				{t("returnUrl")}
 				<input
 					className={styles.input}
 					type="password"
@@ -97,7 +96,7 @@ function ReturnAddress({ busy, onConfirm }: { busy: boolean; onConfirm: (url: st
 				/>
 			</label>
 			<Button type="submit" disabled={busy || !url.trim()}>
-				Valider l’adresse
+				{t("confirm")}
 			</Button>
 		</form>
 	);

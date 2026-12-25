@@ -11,7 +11,7 @@ export function empty(): State {
 }
 const busy = (state: State, id: string) => state.runs.some((run) => run.flow.id === id && !run.end);
 function note(run: Run, text: string) {
-	run.log.push(`Étape ${run.index + 1} · ${text}`);
+	run.log.push(`Step ${run.index + 1} · ${text}`);
 }
 function enter(run: Run, now: number) {
 	while (run.index < run.flow.steps.length) {
@@ -19,10 +19,10 @@ function enter(run: Run, now: number) {
 		run.attempt = 1;
 		if (!step.condition || run.output.includes(step.condition)) {
 			run.status = step.approval ? "waiting" : "queued";
-			if (step.approval) note(run, "Validation requise");
+			if (step.approval) note(run, "Approval required");
 			return;
 		}
-		note(run, "Ignorée : condition non remplie");
+		note(run, "Skipped: condition not met");
 		run.index++;
 	}
 	run.index--;
@@ -31,7 +31,7 @@ function enter(run: Run, now: number) {
 }
 function launch(state: State, flow: Flow, source: Run["source"], params: Params, now: number) {
 	validateParams(flow, params);
-	if (busy(state, flow.id)) throw new Error("Une exécution de cette automatisation est déjà en cours.");
+	if (busy(state, flow.id)) throw new Error("This automation is already running.");
 	const run: Run = {
 		flow,
 		id: uuidv7(),
@@ -60,14 +60,12 @@ export function apply(state: State, cmd: Command, now: number) {
 	if (cmd.kind === "save" || cmd.kind === "saveRun") {
 		validate(cmd.flow);
 		const i = state.flows.findIndex((f) => f.id === cmd.flow.id);
-		if (cmd.flow.id && i < 0) throw new Error("Automatisation introuvable.");
-		if (i < 0 && state.flows.length >= 60) throw new Error("Limite de 60 automatisations atteinte.");
+		if (cmd.flow.id && i < 0) throw new Error("Automation not found.");
+		if (i < 0 && state.flows.length >= 60) throw new Error("Limit of 60 automations reached.");
 		// Existing snapshots predate revisions. A duplicate starts a new sequence even when copied from a draft.
 		const revision = state.flows[i]?.revision ?? 0;
 		if (i >= 0 && (cmd.flow.revision ?? 0) !== revision)
-			throw new Error(
-				"Automatisation modifiée ailleurs. Copiez vos changements, puis rouvrez-la avant d’enregistrer.",
-			);
+			throw new Error("This automation was edited elsewhere. Copy your changes and reopen it before saving.");
 		const flow = { ...cmd.flow, id: cmd.flow.id || uuidv7(), revision: revision + 1 };
 		// One commit: a failed launch must not save an edit or leave a duplicate behind.
 		if (cmd.kind === "saveRun") launch(state, flow, "manual", cmd.params, now);
@@ -77,32 +75,32 @@ export function apply(state: State, cmd: Command, now: number) {
 	}
 	if (cmd.kind === "approve" || cmd.kind === "cancel") {
 		const run = state.runs.find((r) => r.id === cmd.id);
-		if (!run || run.end) throw new Error("Exécution introuvable ou terminée.");
-		if (run.control?.cancelling) throw new Error("Arrêt en cours.");
+		if (!run || run.end) throw new Error("Run not found or already finished.");
+		if (run.control?.cancelling) throw new Error("Stopping.");
 		if (cmd.kind === "cancel") {
 			if (run.control) {
 				// Invalidate outstanding scheduler writes and wake it even if the run was paused.
 				run.control.cancelling = true;
 				run.status = "running";
-				note(run, "Annulation demandée");
+				note(run, "Cancellation requested");
 				return;
 			}
 			run.end = now;
 			run.status = "cancelled";
-			note(run, "Orchestration annulée");
+			note(run, "Orchestration cancelled");
 			return;
 		}
 		if (cmd.kind !== "approve" || run.status !== "waiting" || cmd.index !== run.index)
-			throw new Error("Aucune validation en attente.");
+			throw new Error("No pending approval.");
 		if (run.control) run.control.approval = cmd.index;
 		run.status = "queued";
-		note(run, "Validée");
+		note(run, "Approved");
 		return;
 	}
 	const flow = state.flows.find((f) => f.id === cmd.id);
-	if (!flow) throw new Error("Automatisation introuvable.");
+	if (!flow) throw new Error("Automation not found.");
 	if (cmd.kind === "delete") {
-		if (busy(state, cmd.id)) throw new Error("Annulez d’abord l’exécution en cours.");
+		if (busy(state, cmd.id)) throw new Error("Cancel the active run first.");
 		state.flows = state.flows.filter((f) => f.id !== cmd.id);
 		return;
 	}
@@ -120,11 +118,11 @@ export function schedule(state: State, now: number): boolean {
 }
 export function answered(run: Run, output: string, now: number) {
 	if (output.length > 64000) {
-		fail(run, "Réponse trop longue pour la transmission (64 000 caractères). Consultez la session.", now, false);
+		fail(run, "Reply too long to pass on (64,000 characters). Check the session.", now, false);
 		return;
 	}
 	run.output = output;
-	note(run, "Réponse reçue");
+	note(run, "Reply received");
 	run.index++;
 	enter(run, now);
 }

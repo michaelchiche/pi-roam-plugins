@@ -1,16 +1,25 @@
 import { type CodeToken, CopyButton } from "@earendil-works/elanor-react";
-import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { type CodeColors, Components, codeLanguage, componentOf, useCodeColors } from "@earendil-works/pi-roam/v1/web";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	type CodeColors,
+	Components,
+	codeLanguage,
+	componentOf,
+	useCodeColors,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { useFileLink } from "@earendil-works/pi-roam/v1/web/files";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Slot, targets } from "./blocks.ts";
 import styles from "./code.module.css";
 import type { FileRef } from "./files.ts";
+import { messages } from "./messages.ts";
 import { build, compare, type Line } from "./model.ts";
 import { AnswerCodeBlocks, type CodeBlockProps } from "./slot.ts";
 
 export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
 	self.contribute(Components, [componentOf(AnswerCodeBlocks, CodeBlocks)]);
 });
 function CodeBlocks(props: CodeBlockProps) {
@@ -99,7 +108,12 @@ function content(line: Line, tokens: readonly CodeToken[] | undefined) {
 	}
 	return spans;
 }
-function cell(line: Line | undefined, colors: CodeColors, side: "left" | "right" | "both" | "plain") {
+function cell(
+	t: ReturnType<typeof messages.in>,
+	line: Line | undefined,
+	colors: CodeColors,
+	side: "left" | "right" | "both" | "plain",
+) {
 	if (!line) return <div className={styles.empty} />;
 	const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : "";
 	return (
@@ -109,7 +123,7 @@ function cell(line: Line | undefined, colors: CodeColors, side: "left" | "right"
 				{side !== "left" ? <span>{line.right}</span> : null}
 				{side !== "plain" ? <b>{sign}</b> : null}
 			</span>
-			{sign && <span className={styles.sr}>{line.kind === "add" ? "Ajout : " : "Retrait : "}</span>}
+			{sign && <span className={styles.sr}>{line.kind === "add" ? t("added") : t("removed")}</span>}
 			<span className={styles.text}>{content(line, colors.lines[line.index - colors.from])}</span>
 		</div>
 	);
@@ -141,6 +155,7 @@ function Path({ file }: { file: FileRef }) {
 
 type Mode = "unified" | "split" | "source";
 function Frame({ model, slot }: { model: NonNullable<ReturnType<typeof prepare>>; slot: Slot }) {
+	const { t } = useMessages(messages);
 	const { pair, host, code } = slot;
 	const { before, after, plain, lang, adds, dels } = model;
 	const [wide, setWide] = useState(false);
@@ -156,9 +171,9 @@ function Frame({ model, slot }: { model: NonNullable<ReturnType<typeof prepare>>
 	}, [host, plain]);
 	useLayoutEffect(() => {
 		if (!pair) return;
-		for (const element of pair.hide) element.setAttribute("data-hermes-paired", "");
+		for (const element of pair.hide) element.setAttribute("data-satochiche-paired", "");
 		return () => {
-			for (const element of pair.hide) element.removeAttribute("data-hermes-paired");
+			for (const element of pair.hide) element.removeAttribute("data-satochiche-paired");
 		};
 	}, [pair]);
 	const split = mode === "split";
@@ -167,7 +182,7 @@ function Frame({ model, slot }: { model: NonNullable<ReturnType<typeof prepare>>
 		<div
 			className={styles.frame}
 			dir="ltr"
-			data-hermes-code={plain ? "code" : pair ? "pair" : "diff"}
+			data-satochiche-code={plain ? "code" : pair ? "pair" : "diff"}
 			data-view={mode}
 		>
 			<div className={styles.bar}>
@@ -187,33 +202,33 @@ function Frame({ model, slot }: { model: NonNullable<ReturnType<typeof prepare>>
 						</span>
 						<div className={styles.tabs}>
 							<button type="button" aria-pressed={mode === "unified"} onClick={() => choose("unified")}>
-								Unifié
+								{t("unified")}
 							</button>
 							<button type="button" aria-pressed={split} onClick={() => choose("split")}>
-								Côte à côte
+								{t("split")}
 							</button>
 							<button type="button" aria-pressed={mode === "source"} onClick={() => choose("source")}>
-								Source
+								{t("source")}
 							</button>
 						</div>
 					</>
 				)}
 				<CopyButton
 					value={pair?.after ?? code}
-					aria-label={pair ? "Copier la version après" : plain ? "Copier le code" : "Copier le diff"}
+					aria-label={t(pair ? "copyAfter" : plain ? "copyCode" : "copyDiff")}
 				/>
 			</div>
 			{mode === "source" ? (
 				<div className={styles.source}>
 					{pair && (
 						<div className={styles.names}>
-							Avant <CopyButton value={code} aria-label="Copier la version avant" />
+							{t("before")} <CopyButton value={code} aria-label={t("copyBefore")} />
 						</div>
 					)}
 					<div className={styles.raw}>{code}</div>
 					{pair && (
 						<>
-							<div className={styles.names}>Après</div>
+							<div className={styles.names}>{t("after")}</div>
 							<div className={styles.raw}>{pair.after}</div>
 						</>
 					)}
@@ -222,8 +237,8 @@ function Frame({ model, slot }: { model: NonNullable<ReturnType<typeof prepare>>
 				<div className={styles.body}>
 					{split && (
 						<div className={styles.row}>
-							<div className={styles.names}>Avant</div>
-							<div className={styles.names}>Après</div>
+							<div className={styles.names}>{t("before")}</div>
+							<div className={styles.names}>{t("after")}</div>
 						</div>
 					)}
 					{split
@@ -234,8 +249,8 @@ function Frame({ model, slot }: { model: NonNullable<ReturnType<typeof prepare>>
 									</div>
 								) : (
 									<div key={`s${i}:${key(row.left ?? row.right!)}`} className={styles.row}>
-										{cell(row.left, left, "left")}
-										{cell(row.right, right, "right")}
+										{cell(t, row.left, left, "left")}
+										{cell(t, row.right, right, "right")}
 									</div>
 								),
 							)
@@ -244,7 +259,7 @@ function Frame({ model, slot }: { model: NonNullable<ReturnType<typeof prepare>>
 									{line.kind === "meta" ? (
 										<div className={styles.meta}>{line.text}</div>
 									) : (
-										cell(line, line.kind === "del" ? left : right, plain ? "plain" : "both")
+										cell(t, line, line.kind === "del" ? left : right, plain ? "plain" : "both")
 									)}
 								</div>
 							))}

@@ -14,6 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { DEFAULT_TITLE_CONFIG, GlobalTitleSettings, TitleConfigSchema, TitlePersistence } from "./contract.ts";
+import { messages } from "./messages.ts";
 import { threadTitlesPlugin } from "./plugin.ts";
 
 const TitleRows = threadTitlesPlugin.table("title-states", {
@@ -72,7 +73,7 @@ export default defineFacet((host) => {
 				read: async () => ({ ...store.config.value }),
 				save: ({ config }, ctx) => {
 					if (ctx.principal?.kind !== "person" && ctx.principal?.kind !== "server") {
-						throw forbidden("Seule une personne peut modifier les réglages du titre.");
+						throw forbidden(messages("personRequired"), { message: messages.message("personRequired") });
 					}
 					return store.save({ config }, ctx);
 				},
@@ -84,7 +85,7 @@ export default defineFacet((host) => {
 					const ref = await ctx.get(SessionModels, { workspace, agents: "new" });
 					try {
 						const listFn = ref.list?.bind(ref);
-						if (!listFn) throw new Error("Liste des modèles non autorisée côté serveur.");
+						if (!listFn) throw forbidden(messages("listDenied"), { message: messages.message("listDenied") });
 						const rows = await listFn({ query: "" }, ctx);
 						return rows
 							.flatMap((row) =>
@@ -106,7 +107,7 @@ export default defineFacet((host) => {
 				constant(
 					principal.kind === "person" || principal.kind === "server" || principal.kind === "worker"
 						? allow({})
-						: deny("Réglages réservés aux utilisateurs et workers de ce Pi."),
+						: deny(messages("settingsDenied"), messages.message("settingsDenied")),
 				),
 		},
 	);
@@ -136,7 +137,7 @@ export default defineFacet((host) => {
 				constant(
 					principal.kind === "server" || (principal.kind === "worker" && principal.session === session)
 						? allow({})
-						: deny("Seul le worker de cette session peut lire ou écrire son état de titre."),
+						: deny(messages("stateDenied"), messages.message("stateDenied")),
 				),
 		},
 	);

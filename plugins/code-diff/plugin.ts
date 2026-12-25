@@ -1,2 +1,2 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
-export const codeDiffPlugin = plugin("hermes.diffs");
+export const codeDiffPlugin = plugin("satochiche.diffs");

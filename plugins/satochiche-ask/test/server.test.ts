@@ -36,7 +36,7 @@ const input = {
 };
 
 it("accepts a custom reply even with choices and refuses blank text", () => {
-	assert.equal(ChoiceRequest.name, "hermes.ask.choice");
+	assert.equal(ChoiceRequest.name, "satochiche.ask.choice");
 	assert.equal(ChoiceRequest.atLeast, editor);
 	assert.equal(ChoiceRequest.raisedBy, "agents");
 	assert.equal(ChoiceRequest.workerRaise, true);
@@ -89,7 +89,7 @@ it("allows bounded inline previews only", () => {
 // The installed SDK's built-in plugins live under ROOT/node_modules; Roam forbids nested plugin roots.
 let folder: string;
 before(async () => {
-	folder = await mkdtemp(join(tmpdir(), "hermes-ask-"));
+	folder = await mkdtemp(join(tmpdir(), "satochiche-ask-"));
 	for (const file of await readdir(ROOT, { withFileTypes: true }))
 		if (file.isFile()) await copyFile(join(ROOT, file.name), join(folder, file.name));
 	await symlink(join(ROOT, "node_modules"), join(folder, "node_modules"), "dir");
@@ -99,15 +99,15 @@ after(async () => {
 });
 
 it("withholds ask when read is off, including calls offered before the switch changed", async (t) => {
-	const world = await kindServer({ name: "hermes.ask", root: folder, server: serverFacet }, Tools, context);
+	const world = await kindServer({ name: "satochiche.ask", root: folder, server: serverFacet }, Tools, context);
 	t.after(() => world.close());
 	const session = ids.session("choices");
 	const workspace = await world.workspace(session);
 	const person = await world.person("Eve", workspace);
 	const thing = await world.thingIn(workspace, "Choix", { disabled: [] });
 	const at = { session, workspace };
-	const ask = "hermes__ask__tools__ask";
-	const read = "hermes__ask__tools__read";
+	const ask = "satochiche__ask__tools__ask";
+	const read = "satochiche__ask__tools__read";
 	const flip = (tool: "ask" | "read", on: boolean) =>
 		world.holding(person, workspace, thing, async (ref, ctx) => {
 			assert.ok(ref.switchTool);
@@ -182,13 +182,13 @@ it("does not expose ask in Code Mode or create an Inbox card when a local overri
 	);
 	await harness.held(local, (entry) => entry.granted.has("use"), context);
 	const result = await run(`
-		try { return await tools.hermes__ask__tools__ask({question:"Quel format ?", options:[]}) }
-		catch (error) { return {error: String(error), docs: await api("hermes__ask__tools")} }
+		try { return await tools.satochiche__ask__tools__ask({question:"Quel format ?", options:[]}) }
+		catch (error) { return {error: String(error), docs: await api("satochiche__ask__tools")} }
 	`);
-	assert.match(result.error, /hermes__ask__tools__ask/);
-	assert.match(result.docs, /hermes__ask__tools__config/);
-	assert.doesNotMatch(result.docs, /hermes__ask__tools__(ask|read)|Use ask/);
-	assert.equal(harness.sections().has("hermes_choices"), false);
+	assert.match(result.error, /satochiche__ask__tools__ask/);
+	assert.match(result.docs, /satochiche__ask__tools__config/);
+	assert.doesNotMatch(result.docs, /satochiche__ask__tools__(ask|read)|Use ask/);
+	assert.equal(harness.sections().has("satochiche_choices"), false);
 	await server.host.root(
 		async (ctx) => {
 			const inbox = await ctx.get(RequestInbox, {});
@@ -207,7 +207,7 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 	const recommendation = "Une page suffit pour la réunion de demain.";
 	for (const options of [input.options, input.options.map((option) => ({ ...option, recommendation }))]) {
 		const invalid = await run(
-			`try {return await tools.hermes__ask__tools__ask(${JSON.stringify({ ...input, options })})} catch (error) {return {error: String(error)}}`,
+			`try {return await tools.satochiche__ask__tools__ask(${JSON.stringify({ ...input, options })})} catch (error) {return {error: String(error)}}`,
 		);
 		assert.match(invalid.error, /recommendation on exactly one option/);
 	}
@@ -215,11 +215,11 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 		...input,
 		options: [{ label: "Note", image: preview, recommendation }, { label: "Diaporama" }],
 	};
-	const receipt = await run(`return await tools.hermes__ask__tools__ask(${JSON.stringify(illustrated)})`);
+	const receipt = await run(`return await tools.satochiche__ask__tools__ask(${JSON.stringify(illustrated)})`);
 	assert.equal(receipt.status, "open");
 	assert.match(
-		harness.sections().get("hermes_choices") ?? "",
-		/hermes__ask__tools__ask.*recommendation on exactly one option/,
+		harness.sections().get("satochiche_choices") ?? "",
+		/satochiche__ask__tools__ask.*recommendation on exactly one option/,
 	);
 	const request: RequestId = receipt.request;
 	await server.host.root(
@@ -239,7 +239,7 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 		context,
 		{ principal },
 	);
-	assert.deepEqual(await run(`return await tools.hermes__ask__tools__read({request:"${request}"})`), {
+	assert.deepEqual(await run(`return await tools.satochiche__ask__tools__read({request:"${request}"})`), {
 		text: "Audio",
 	});
 	await assert.rejects(
@@ -250,7 +250,7 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 	await assert.rejects(
 		server.host.root(async (ctx) => (await ctx.get(Answers, {})).read({ request }, ctx), context, { principal }),
 	);
-	const next = await run(`return await tools.hermes__ask__tools__ask(${JSON.stringify(illustrated)})`);
+	const next = await run(`return await tools.satochiche__ask__tools__ask(${JSON.stringify(illustrated)})`);
 	const alternative = { text: "Propose-moi autre chose.\nPlus court", alternatives: true };
 	await server.host.root(
 		async (ctx) => {
@@ -261,8 +261,11 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 		context,
 		{ principal },
 	);
-	assert.deepEqual(await run(`return await tools.hermes__ask__tools__read({request:"${next.request}"})`), alternative);
-	assert.match(harness.sections().get("hermes_choices") ?? "", /alternatives is true.*different options/);
+	assert.deepEqual(
+		await run(`return await tools.satochiche__ask__tools__read({request:"${next.request}"})`),
+		alternative,
+	);
+	assert.match(harness.sections().get("satochiche_choices") ?? "", /alternatives is true.*different options/);
 
 	// A local override replaces the inherited preferences, without losing past answers.
 	const local = await things.make(
@@ -270,15 +273,15 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 		context,
 	);
 	await harness.held(local, (entry) => entry.granted.has("use"), context);
-	assert.deepEqual(await run(`return await tools.hermes__ask__tools__read({request:"${request}"})`), {
+	assert.deepEqual(await run(`return await tools.satochiche__ask__tools__read({request:"${request}"})`), {
 		text: "Audio",
 	});
-	const { docs } = await run('return {docs: await api("hermes__ask__tools")}');
-	assert.match(docs, /hermes__ask__tools__read/);
-	assert.doesNotMatch(docs, /hermes__ask__tools__(ask|switch|make|config)|Use ask/);
-	const guidance = harness.sections().get("hermes_choices") ?? "";
-	assert.match(guidance, /hermes__ask__tools__read/);
-	assert.doesNotMatch(guidance, /hermes__ask__tools__ask|ask again/);
+	const { docs } = await run('return {docs: await api("satochiche__ask__tools")}');
+	assert.match(docs, /satochiche__ask__tools__read/);
+	assert.doesNotMatch(docs, /satochiche__ask__tools__(ask|switch|make|config)|Use ask/);
+	const guidance = harness.sections().get("satochiche_choices") ?? "";
+	assert.match(guidance, /satochiche__ask__tools__read/);
+	assert.doesNotMatch(guidance, /satochiche__ask__tools__ask|ask again/);
 
 	const off = await things.make(
 		{ ...where, kind: CodemodeKind.name, name: "Sans scripts", input: { enabled: false } },
@@ -288,7 +291,7 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 	harness.respond([fauxAssistantMessage([fauxText("OK")])]);
 	assert.equal((await harness.ask("Test", context)).status, "done");
 	assert.equal(harness.sections().has("codemode"), false);
-	assert.equal(harness.sections().has("hermes_choices"), false);
+	assert.equal(harness.sections().has("satochiche_choices"), false);
 	assert.deepEqual(harness.errors, []);
 	assert.deepEqual(server.errors, []);
 });

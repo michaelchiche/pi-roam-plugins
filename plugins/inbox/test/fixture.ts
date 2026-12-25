@@ -24,14 +24,14 @@ export async function fixture(t: TestContext, withReports = false) {
 		return target;
 	};
 	const inbox = await copy("."),
-		ask = await copy("../hermes-ask");
+		ask = await copy("../satochiche-ask");
 	const plugins = [inbox, ask];
 	if (withReports) {
 		const reports = await copy("test/reports");
 		await writeFile(
 			join(reports, "plugin.json"),
 			JSON.stringify({
-				name: "hermes.reports",
+				name: "satochiche.reports",
 				title: "Reports",
 				version: "0.1.0",
 				description: "Synthetic test reports",

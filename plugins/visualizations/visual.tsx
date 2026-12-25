@@ -1,5 +1,7 @@
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { type Media, type Renderer, type Status, VisualAnnotation } from "./contract.web.ts";
+import { messages } from "./messages.ts";
 import styles from "./visual.module.css";
 
 function isDark() {
@@ -26,6 +28,7 @@ export function Visual(props: Props) {
 	);
 }
 function Preview({ source, renderer, dark, retry, host }: Props & { dark: boolean; retry: () => void }) {
+	const { t } = useMessages(messages);
 	const [result, report] = useState<Status>({ kind: "pending" });
 	const [code, setCode] = useState(false);
 	const media = useRef<Media | null>(null);
@@ -36,36 +39,34 @@ function Preview({ source, renderer, dark, retry, host }: Props & { dark: boolea
 			host={host}
 			media={media}
 			dark={dark}
-			subject={{ ...metadata, language, source }}
+			subject={{ ...metadata, ...(rendered ? result.subject : undefined), language, source }}
 			beforeOpen={beforeOpen}
 		/>
 	);
 	return (
 		<div
 			className={styles.visual}
-			data-hermes-visual={language}
+			data-satochiche-visual={language}
 			data-status={rendered ? kind : result.kind}
 			data-preview={rendered && !code ? "" : undefined}
 		>
 			<div data-visual-tools="">
 				<span className={styles.label}>{rendered ? (result.title ?? label) : label}</span>
-				{result.kind === "pending" ? <output>Rendu…</output> : null}
+				{result.kind === "pending" ? <output>{t("pending")}</output> : null}
 				{result.kind === "error" ? (
 					<button type="button" onClick={retry}>
-						Réessayer
+						{t("retry")}
 					</button>
 				) : null}
 				{rendered && annotation()}
 				{rendered ? (
 					<button type="button" aria-expanded={code} onClick={() => setCode(!code)}>
-						{code ? "Masquer le code" : "Voir le code"}
+						{t(code ? "hideCode" : "showCode")}
 					</button>
 				) : null}
 			</div>
 			{result.kind === "error" ? (
-				<output className={styles.error}>
-					{label} : {result.reason.slice(0, 200)}
-				</output>
+				<output className={styles.error}>{t("error", label, result.reason.slice(0, 200))}</output>
 			) : null}
 			<Render source={source} dark={dark} report={report} media={media} annotation={annotation} />
 		</div>

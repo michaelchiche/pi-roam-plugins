@@ -1,2 +1,2 @@
 import { plugin } from "@earendil-works/pi-roam/v1";
-export const finder = plugin("hermes.finder");
+export const finder = plugin("satochiche.finder");

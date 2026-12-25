@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { diagnostic } from "../diagnostics.ts";
 import { due, parameters, render, validate, validateParams } from "../engine.ts";
 import type { Flow, Step } from "../model.ts";
+import { translator } from "../text.ts";
 
 const step: Step = { prompt: "Résume le journal.", approval: false, condition: "", retries: 0 };
 const manual: Flow = {
@@ -36,7 +38,7 @@ it("validates manual flows, project, model and step constraints", () => {
 	])
 		assert.throws(() => validate({ ...manual, ...patch }));
 	for (const patch of [{ prompt: " " }, { condition: "OK" }, { retries: -1 }, { retries: 4 }, { retries: 1.5 }]) {
-		assert.throws(() => validate({ ...manual, steps: [{ ...step, ...patch }] }), /étape/i);
+		assert.throws(() => validate({ ...manual, steps: [{ ...step, ...patch }] }), /step/i);
 	}
 });
 
@@ -44,18 +46,18 @@ it("bounds individual, total and expanded prompt sizes", () => {
 	const long = { ...step, prompt: "a".repeat(16000) };
 	validate({ ...manual, steps: [long, long, long] });
 	assert.throws(() => validate({ ...manual, steps: [long, long, long, step] }), /total/);
-	assert.throws(() => validate({ ...manual, steps: [{ ...step, prompt: `${long.prompt}!` }] }), /consigne/);
+	assert.throws(() => validate({ ...manual, steps: [{ ...step, prompt: `${long.prompt}!` }] }), /prompt/);
 	const flow = { ...manual, steps: [step, { ...step, prompt: "{{previous}}".repeat(4) }] };
 	assert.equal(render(flow, 1, {}, long.prompt).length, 64000);
-	assert.throws(() => render(flow, 1, {}, `${long.prompt}!`), /longue/);
+	assert.throws(() => render(flow, 1, {}, `${long.prompt}!`), /too long/);
 	const mixed = { ...manual, steps: [step, { ...step, prompt: "Lis {{previous}}" }] };
-	assert.throws(() => render(mixed, 1, {}, "b".repeat(64000)), /longue/);
+	assert.throws(() => render(mixed, 1, {}, "b".repeat(64000)), /too long/);
 });
 
 it("limits the number and length of distinct parameter names", () => {
 	const names = Array.from({ length: 33 }, (_, i) => `{{nom_${i}}}`);
 	for (const prompt of [names.join(" "), `{{${"a".repeat(65)}}}`]) {
-		assert.throws(() => validate({ ...manual, steps: [{ ...step, prompt }] }), /paramètres/);
+		assert.throws(() => validate({ ...manual, steps: [{ ...step, prompt }] }), /parameters/);
 	}
 });
 
@@ -73,11 +75,11 @@ it("collects unique names in order and substitutes previous output and literal v
 	validateParams(flow, params);
 	assert.equal(render(flow, 0, params, ""), "Lis $& {{previous}} pour A");
 	assert.equal(render(flow, 1, params, "{{ticket}}"), "{{ticket}} / $& {{previous}} / $& {{previous}}");
-	assert.throws(() => validateParams(flow, { ...params, previous: "faux" }), /inattendu/);
+	assert.throws(() => validateParams(flow, { ...params, previous: "faux" }), /Unexpected/);
 	assert.throws(() => validateParams(flow, { ticket: "123" }), /équipe_2/);
 	for (const ticket of [" ", "x".repeat(4001)])
 		assert.throws(() => validateParams(flow, { ...params, ticket }), /ticket/);
-	assert.throws(() => validateParams({ ...manual, steps: [{ ...step, prompt: "{{toString}}" }] }, {}), /manquant/);
+	assert.throws(() => validateParams({ ...manual, steps: [{ ...step, prompt: "{{toString}}" }] }, {}), /Missing/);
 });
 
 it("only triggers enabled schedules; even paused schedules cannot ask for input", () => {
@@ -89,7 +91,7 @@ it("only triggers enabled schedules; even paused schedules cannot ask for input"
 	for (const enabled of [true, false]) {
 		assert.throws(
 			() => validate({ ...scheduled, enabled, steps: [{ ...step, prompt: "{{ticket}}" }] }),
-			/paramètres/,
+			/parameters/,
 		);
 	}
 });
@@ -112,9 +114,9 @@ it("rejects malformed, out-of-range and non-numeric cron fields and invalid time
 		"3.5 * * * *",
 		"1-4/2/2 * * * *",
 	])
-		assert.throws(() => validate({ ...scheduled, cron }), /cron/, cron);
+		assert.throws(() => validate({ ...scheduled, cron }), /[Cc]ron/, cron);
 	for (const zone of ["", "Europe/Inconnue", "+02:00"])
-		assert.throws(() => validate({ ...scheduled, zone }), /Fuseau/);
+		assert.throws(() => validate({ ...scheduled, zone }), /time zone/);
 });
 
 it("matches numeric lists, ranges and steps in the local minute, including midnight", () => {
@@ -147,4 +149,14 @@ it("matches both real occurrences of a repeated local minute and none in a DST g
 		assert.equal(due(flow, Date.parse(`2026-03-29T${hour}:30:00Z`)), false);
 		assert.equal(due(flow, Date.parse(`2026-10-25T${hour}:30:00Z`)), true);
 	}
+});
+
+it("localizes stored diagnostics, preserving unrecognized replies and English fallback", () => {
+	const fr = translator("fr-FR");
+	const en = translator("it");
+	assert.equal(diagnostic("Step 2 · Send attempt 3 reserved", fr), "Étape 2 · Envoi 3 réservé");
+	assert.equal(diagnostic("Étape 2 · Réponse reçue", en), "Step 2 · Reply received");
+	assert.equal(diagnostic("No pending approval.", fr), "Aucune validation en attente.");
+	assert.equal(diagnostic("Custom: No pending approval.", fr), "Custom: No pending approval.");
+	assert.throws(() => validate({ ...manual, steps: [] }, fr), /entre 1 et 20 étapes/);
 });

@@ -1,7 +1,17 @@
 import type { CompileResponse } from "@d2lang/d2";
 import { adjustContrast } from "./contrast.ts";
+import { messages } from "./messages.ts";
 import { D2_WORKER } from "./plugin.ts";
 import wasm from "./vendor/d2.wasm?url";
+
+// Only our own diagnostics are translated. Preserve the compiler's line and column details.
+export class DiagramError extends Error {
+	readonly key: Parameters<typeof messages>[0];
+	constructor(key: Parameters<typeof messages>[0]) {
+		super(messages(key));
+		this.key = key;
+	}
+}
 
 // D2.js 0.5.0's browser protocol. Use its prebuilt module worker, not a blob: Roam allows
 // only same-origin workers. Passing uncompressed bytes avoids shipping the engine in every page.
@@ -17,14 +27,14 @@ class Engine {
 		this.#dead = true;
 		this.#abort.abort();
 		this.#worker?.terminate();
-		this.#reject?.(new Error("Moteur D2 arrêté."));
+		this.#reject?.(new DiagramError("stopped"));
 	}
 	async draw(source: string, dark: boolean) {
 		const timer = setTimeout(() => this.close(), this.#ready ? 10000 : 30000);
 		try {
 			if (!this.#ready) {
 				const response = await fetch(wasm, { mode: "same-origin", signal: this.#abort.signal });
-				if (!response.ok) throw Error("Moteur D2 indisponible.");
+				if (!response.ok) throw new DiagramError("unavailable");
 				const bytes = await response.arrayBuffer();
 				await this.#request({ type: "init", data: { wasm: bytes } }, [bytes]);
 				this.#ready = true;
@@ -52,7 +62,7 @@ class Engine {
 				svg = await this.#request({ id: ++this.#id, type: "renderSVG", data });
 			}
 			if (typeof svg !== "string" || svg.length > 3_000_000 || !svg.startsWith("<svg "))
-				throw Error("Image D2 invalide ou trop grande.");
+				throw new DiagramError("image");
 			// Never mount untrusted SVG markup, not even for zoom. An image has no script, navigation or external resources.
 			const size = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
 			if (
@@ -61,7 +71,7 @@ class Engine {
 				Number(size[2]) > 16000 ||
 				Number(size[1]) * Number(size[2]) > 32_000_000
 			)
-				throw Error("Dimensions du diagramme hors limites.");
+				throw new DiagramError("dimensions");
 			return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 		} finally {
 			clearTimeout(timer);
@@ -72,17 +82,17 @@ class Engine {
 	#request(message: { type: string; id?: number; data: unknown }, transfer: Transferable[] = []) {
 		return new Promise<unknown>((resolve, reject) => {
 			if (this.#dead) {
-				reject(Error("Délai D2 dépassé."));
+				reject(new DiagramError("timeout"));
 				return;
 			}
 			this.#reject = reject;
-			this.#worker ??= new Worker(D2_WORKER, { type: "module", name: "Hermes D2" });
+			this.#worker ??= new Worker(D2_WORKER, { type: "module", name: "Satochiche D2" });
 			const worker = this.#worker;
 			worker.onerror = (event) => {
 				event.preventDefault();
-				reject(Error("Chargement du moteur D2 impossible."));
+				reject(new DiagramError("load"));
 			};
-			worker.onmessageerror = () => reject(Error("Réponse D2 illisible."));
+			worker.onmessageerror = () => reject(new DiagramError("response"));
 			worker.onmessage = ({ data }) => {
 				if (!data || data.id !== message.id) return;
 				if (data.type === "error") reject(Error(String(data.error).slice(0, 200)));
@@ -100,7 +110,7 @@ let tail: Promise<void> = Promise.resolve();
 export function diagram(source: string, dark: boolean, signal: AbortSignal) {
 	const task = tail.then(async () => {
 		signal.throwIfAborted();
-		if (source.length > 24000) throw Error("Diagramme limité à 24 000 caractères.");
+		if (source.length > 24000) throw new DiagramError("limit");
 		clearTimeout(idle);
 		engine ??= new Engine();
 		const active = engine;

@@ -134,8 +134,8 @@ async function work(person: PersonId, run: Run, ctx: Context, runtime: ServerRun
 		{
 			...sessions,
 			check: async () => {
-				if (!(await allowed(person, ctx))) throw new Error("Propriétaire indisponible.");
-				if (!(await timed((child) => project(run, child)))) throw new Error("Projet Coding introuvable.");
+				if (!(await allowed(person, ctx))) throw new Error("Owner unavailable.");
+				if (!(await timed((child) => project(run, child)))) throw new Error("Coding project not found.");
 			},
 			create: () => timed((child) => create(person, run, child)),
 		},

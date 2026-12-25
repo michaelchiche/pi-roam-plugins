@@ -1,6 +1,20 @@
-# Graphiques Flint
+# Flint charts
 
-`hermes.flint` affiche les graphiques de données dans les réponses terminées. Il nécessite le socle `hermes.visualizations` 0.3.0, pas D2. Le bouton Annoter apparaît avec `hermes.annotations` et un compositeur disponible.
+Enable [Inline visualizations](../visualizations/README.md) and `satochiche.flint`. D2 is not required. Ask for a fenced `flint` block in a completed answer with one JSON object and no JavaScript. For example, using fictional data:
+
+```flint
+{"type":"bar","x":"Stage","y":"Seconds","data":[{"Stage":"Read","Seconds":4},{"Stage":"Analyze","Seconds":12},{"Stage":"Validate","Seconds":7}]}
+```
+
+- Choose `bar`, `line`, `area`, `scatter`, `pie`, `doughnut`, `grouped` or `stacked`. Set `x` and `y` to column names. Use numbers for `y` and for both axes of `scatter`. Set `color` to a series column for grouped or stacked bars. A `bar` with `color` groups the series rather than summing them.
+- `title` and `semantic_types` are optional. The plugin also accepts a subset of [Microsoft Flint](https://microsoft.github.io/flint-chart/) input using `data.values`, `chart_spec.chartType`, `chart_spec.encodings` and optional `chart_spec.title`.
+- **Show data** opens all rows, even when the preview shows only some categories. **Show code** reveals the original JSON. Controls, generated titles and validation errors follow Pi Roam’s language setting, with English as the fallback. Field names, values and supplied titles are preserved.
+
+Rendering stays in the browser. No remote data, callbacks or raw Chart.js options. Limits: 64,000 characters, 1,000 rows, 16 series, 32 slices.
+
+## Français
+
+`satochiche.flint` affiche les graphiques de données dans les réponses terminées. Il nécessite le socle `satochiche.visualizations` 0.3.0, pas D2. Le bouton Annoter apparaît avec `satochiche.annotations` et un compositeur disponible.
 
 Pour un graphique, insérer un bloc `flint` contenant un seul objet JSON, sans JavaScript. Exemple avec données fictives :
 

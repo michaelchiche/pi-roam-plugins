@@ -1,15 +1,17 @@
 import { Button, Composer } from "@earendil-works/elanor-react";
-import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { ChatBubbleIcon, ReplyIcon } from "@earendil-works/pi-roam/v1/web";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { ChatBubbleIcon, ReplyIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Source, useDiscussion, useIncomingQuote } from "./discussion.tsx";
+import { messages } from "./messages.ts";
 import { quotePlugin } from "./plugin.ts";
 import styles from "./quote.module.css";
 import { quoteChip } from "./quote.ts";
 
 export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
 	composerPart(self, { slot: "below", part: quotePlugin.id("cite"), component: SelectionAction });
 });
 
@@ -76,6 +78,7 @@ function SelectionAction({ where }: ComposerButtonProps) {
 
 function Writer(source: Source) {
 	const { conversation } = source;
+	const { t } = useMessages(messages);
 	useIncomingQuote(source);
 	const { sheet, prepare } = useDiscussion(source);
 	const anchor = useRef<HTMLTemplateElement>(null);
@@ -87,7 +90,7 @@ function Writer(source: Source) {
 		if (another) {
 			prepare?.(current.text, current.body);
 		} else {
-			const chip = quoteChip(current.text);
+			const chip = quoteChip(current.text, t);
 			if (!chip || !actions.insert([chip, "\n"], { at: "end", startLine: true })) return;
 		}
 		setPoint(undefined);
@@ -149,7 +152,7 @@ function Writer(source: Source) {
 							onMouseDown={(event) => event.preventDefault()}
 							onClick={() => cite(false)}
 						>
-							Citer
+							{t("quote")}
 						</Button>
 						{prepare && (
 							<Button
@@ -162,7 +165,7 @@ function Writer(source: Source) {
 								onMouseDown={(event) => event.preventDefault()}
 								onClick={() => cite(true)}
 							>
-								Nouvelle discussion
+								{t("newDiscussion")}
 							</Button>
 						)}
 					</div>,

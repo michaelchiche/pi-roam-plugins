@@ -44,36 +44,36 @@ async function show(steps: Step[], initial: number, values: Params = {}) {
 	return { changes, actions };
 }
 const click = (name: string, role = "button") => page.user.click(page.screen.getByRole(role, { name }));
-const prompt = () => page.screen.getByRole("textbox", { name: /Prompt de l’étape/ }) as HTMLTextAreaElement;
+const prompt = () => page.screen.getByRole("textbox", { name: /Prompt for step/ }) as HTMLTextAreaElement;
 
 it("merges typing into the draft and inserts a variable at the selection, returning focus to the caret", async () => {
 	const { changes } = await show([step("Lire {{ticket}}"), step("A XXX B")], 1);
-	await page.user.click(page.screen.getByTitle("Modifier le nom de l’étape"));
+	await page.user.click(page.screen.getByTitle("Edit step name"));
 	await page.user.keyboard("Test");
 	assert.deepEqual(changes.at(-1), { index: 1, patch: { title: "Test" }, merge: "title" });
 	const field = prompt();
 	field.focus();
 	field.setSelectionRange(2, 5);
-	await click("Insérer {{ticket}}");
+	await click("Insert {{ticket}}");
 	assert.equal(field.ownerDocument.activeElement, field);
 	assert.equal(field.selectionStart, 2 + "{{ticket}}".length);
 	await page.user.keyboard("!");
 	assert.equal(field.value, "A {{ticket}}! B");
 	field.setSelectionRange(field.value.length, field.value.length);
-	await click("Insérer {{previous}}");
+	await click("Insert {{previous}}");
 	assert.deepEqual(changes.at(-1), { index: 1, patch: { prompt: "A {{ticket}}! B\n{{previous}}" }, merge: "prompt" });
 });
 
 it("checks the length after replacement and never offers a preceding sibling as input", async () => {
 	const { changes } = await show([step("A"), { ...step("x".repeat(16000)), parallel: true }], 1);
-	assert.equal(page.screen.queryByRole("button", { name: "Insérer {{previous}}" }), null);
-	await click("Insérer {{sujet}}");
-	page.screen.getByText(/16 000 caractères maximum/);
+	assert.equal(page.screen.queryByRole("button", { name: "Insert {{previous}}" }), null);
+	await click("Insert {{topic}}");
+	page.screen.getByText(/16,000 characters maximum/);
 	assert.equal(changes.length, 0);
 	prompt().setSelectionRange(0, 9);
-	await click("Insérer {{sujet}}");
+	await click("Insert {{topic}}");
 	assert.equal(prompt().value.length, 16000);
-	assert.ok(prompt().value.startsWith("{{sujet}}"));
+	assert.ok(prompt().value.startsWith("{{topic}}"));
 });
 
 it("previews only the preceding group with symbolic replies and expands launch values once", async () => {
@@ -87,11 +87,11 @@ it("previews only the preceding group with symbolic replies and expands launch v
 		3,
 		{ ticket: "Lire {{previous}}" },
 	);
-	await click("Aperçu", "tab");
-	page.screen.getByText("Lire {{previous}} pour [équipe] : Étape 1 : [Réponse de A] Étape 2 : [Réponse de B]");
-	page.screen.getByText(/réponses précédentes sont symboliques/);
-	page.screen.getByText("Avant le groupe");
-	page.screen.getByText("À préciser au lancement : {{équipe}}.");
+	await click("Preview", "tab");
+	page.screen.getByText("Lire {{previous}} pour [équipe] : Step 1: [Reply from A] Step 2: [Reply from B]");
+	page.screen.getByText(/Previous replies are placeholders/);
+	page.screen.getByText("Before the group");
+	page.screen.getByText("Required at launch: {{équipe}}.");
 	assert.equal(changes.length, 0);
 });
 
@@ -100,21 +100,21 @@ it("edits the selected model and thinking, gates the leader and navigates to the
 		[step("A"), { ...step("B"), parallel: true }, step("Rapport"), { ...step("Tests"), parallel: true }],
 		1,
 	);
-	await page.user.type(page.screen.getByRole("textbox", { name: "Modèle de l’étape 2" }), "agent/pro");
+	await page.user.type(page.screen.getByRole("textbox", { name: "Model for step 2" }), "agent/pro");
 	assert.deepEqual(changes.at(-1)?.patch, { model: "agent/pro" });
-	await click("Réflexion de l’étape 2", "combobox");
-	await page.user.click(await page.screen.findByRole("option", { name: "Élevée" }));
+	await click("Thinking for step 2", "combobox");
+	await page.user.click(await page.screen.findByRole("option", { name: "High" }));
 	assert.deepEqual(changes.at(-1)?.patch, { thinking: "high" });
-	await click("Approbation avant le groupe de l’étape 1", "switch");
+	await click("Approval before the group at step 1", "switch");
 	assert.deepEqual(changes.at(-1), { index: 0, patch: { approval: true }, merge: undefined });
-	await click("Séparer cette étape");
+	await click("Separate this step");
 	await click("Tests");
 	assert.equal(prompt().value, "Tests");
-	await click("Ajouter une étape après");
-	await click("Dupliquer l’étape");
-	await click("Supprimer l’étape");
-	await click("Fermer");
-	await click("Fermer l’inspecteur");
+	await click("Add a step after this one");
+	await click("Duplicate step");
+	await click("Delete step");
+	await click("Close");
+	await click("Close inspector");
 	assert.deepEqual(actions, ["split", "add", "duplicate", "remove", "close", "close"]);
 });
 
@@ -127,25 +127,25 @@ it("allows a protected step to join another protected group", async () => {
 		],
 		2,
 	);
-	await click("Étape 3 en parallèle avec les étapes 1 à 2", "switch");
+	await click("Step 3 in parallel with steps 1 to 2", "switch");
 	assert.deepEqual(actions, ["parallel"]);
 });
 
 it("does not offer to bypass an approval by joining an unprotected step", async () => {
 	const { actions } = await show([step("A"), { ...step("B"), approval: true }], 1);
-	const join = () => page.screen.getByRole("switch", { name: /en parallèle/ });
+	const join = () => page.screen.getByRole("switch", { name: /in parallel/ });
 	assert.equal(join().getAttribute("aria-disabled"), "true");
-	await click("Approbation avant l’étape 2", "switch");
+	await click("Approval before step 2", "switch");
 	await page.user.click(join());
 	assert.deepEqual(actions, ["parallel"]);
 });
 
 it("keeps the first group's previous result empty, with no request or local save", async () => {
 	const { changes, actions } = await show([step("Début {{previous}} fin")], 0);
-	assert.ok(page.screen.getByRole("button", { name: "Supprimer l’étape" }).hasAttribute("disabled"));
-	await click("Aperçu", "tab");
+	assert.ok(page.screen.getByRole("button", { name: "Delete step" }).hasAttribute("disabled"));
+	await click("Preview", "tab");
 	page.screen.getByText("Début fin");
-	page.screen.getByText("Aucune étape précédente : {{previous}} est vide.");
+	page.screen.getByText("No previous step: {{previous}} is empty.");
 	await click("Prompt", "tab");
 	assert.equal(prompt().value, "Début {{previous}} fin");
 	assert.equal(changes.length + actions.length, 0);

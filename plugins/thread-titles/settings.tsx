@@ -1,54 +1,30 @@
-import { useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useState } from "react";
+import { PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
+import { Sentence, slot, useAction, useHeld, useMessages, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { useMemo, useState } from "react";
 import {
 	DEFAULT_MAX_TITLE_LENGTH,
 	DEFAULT_TITLE_MODEL,
 	GlobalTitleSettings,
-	type ModelOption,
 	type TitleConfig,
 	type TitleEffort,
 } from "./contract.ts";
+import { messages } from "./messages.ts";
 import styles from "./settings.module.css";
 
 const PARAMS = {} as const;
 const READS = ["config"] as const;
 
-const EFFORT_OPTIONS: readonly { value: TitleEffort; label: string }[] = [
-	{ value: "off", label: "Off (sans raisonnement)" },
-	{ value: "minimal", label: "Minimal" },
-	{ value: "low", label: "Faible (low)" },
-	{ value: "medium", label: "Moyen (medium)" },
-	{ value: "high", label: "Élevé (high)" },
-	{ value: "xhigh", label: "Très élevé (xhigh)" },
-	{ value: "max", label: "Maximum (max)" },
-];
+const EFFORT_OPTIONS: readonly TitleEffort[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 export function GlobalTitleSettingsSection() {
+	const { t } = useMessages(messages);
 	const hold = useHeld(GlobalTitleSettings, PARAMS, READS);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
-	const { overlap } = action;
 	const config = held?.data.config;
-	const [models, setModels] = useState<readonly ModelOption[]>([]);
 	const [savedNote, setSavedNote] = useState(false);
-
-	const loadModels = () => {
-		if (!held) return;
-		void overlap((ctx) => held.plain.listModels({}, ctx)).then((result) => {
-			if (result.kind === "done") setModels(result.value);
-		});
-	};
-
-	useEffect(() => {
-		if (!held) return;
-		let live = true;
-		void overlap((ctx) => held.plain.listModels({}, ctx)).then((result) => {
-			if (live && result.kind === "done") setModels(result.value);
-		});
-		return () => {
-			live = false;
-		};
-	}, [held, overlap]);
+	const [modelLoad, setModelLoad] = useState(0);
 
 	const save = (next: TitleConfig) => {
 		if (!held) return;
@@ -63,100 +39,48 @@ export function GlobalTitleSettingsSection() {
 			});
 	};
 
-	const modelValue = !config
-		? ""
-		: config.modelId === "auto"
-			? "auto"
-			: config.modelProvider && config.modelId
-				? `${config.modelProvider}/${config.modelId}`
-				: "";
-	const knownModel = models.some((m) => `${m.provider}/${m.model}` === modelValue);
-
 	return (
 		<div className={styles.section} data-testid="global-title-settings">
 			<p className={styles.intro}>
-				Ces réglages s’appliquent aux sessions de <strong>Global</strong> et de tous les projets. Pour renommer une
-				session à la demande, fais un clic droit sur son nom dans la barre latérale et choisis{" "}
-				<strong>Renommer automatiquement</strong>.
+				<Sentence
+					text={t("intro", slot(0), slot(1))}
+					slots={[<strong key="global">Global</strong>, <strong key="command">{t("railRename")}</strong>]}
+				/>
 			</p>
 
-			<div className={styles.fieldLabel}>Renommage automatique en arrière-plan</div>
+			<div className={styles.fieldLabel}>{t("background")}</div>
 			<div className={styles.modes}>
 				<button
 					type="button"
 					className={styles.modeButton}
-					data-active={(config?.mode ?? "auto") === "auto"}
+					aria-pressed={(config?.mode ?? "auto") === "auto"}
 					disabled={!config || action.pending}
 					onClick={() => config && save({ ...config, mode: "auto" })}
 				>
-					Auto (nomme et met à jour)
+					{t("auto")}
 				</button>
 				<button
 					type="button"
 					className={styles.modeButton}
-					data-active={config?.mode === "off"}
+					aria-pressed={config?.mode === "off"}
 					disabled={!config || action.pending}
 					onClick={() => config && save({ ...config, mode: "off" })}
 				>
-					Désactivé
+					{t("off")}
 				</button>
 			</div>
-			<p className={styles.help}>
-				En mode Auto, un titre généré par le plugin est mis à jour quand le sujet change ; un titre renommé à la
-				main n’est pas écrasé en silence.
-			</p>
+			<p className={styles.help}>{t("autoHelp")}</p>
 
-			<div className={styles.group}>
-				<label className={styles.fieldLabel} htmlFor="global-title-model">
-					Modèle de génération
-				</label>
-				<select
-					id="global-title-model"
-					className={styles.select}
-					value={modelValue}
-					disabled={!config || action.pending}
-					onChange={(event) => {
-						if (!config) return;
-						const value = event.target.value;
-						if (value === "") save({ ...config, modelProvider: "", modelId: "" });
-						else if (value === "auto") save({ ...config, modelProvider: "", modelId: "auto" });
-						else {
-							const slash = value.indexOf("/");
-							if (slash > 0) {
-								save({ ...config, modelProvider: value.slice(0, slash), modelId: value.slice(slash + 1) });
-							}
-						}
-					}}
-				>
-					<option value="">{DEFAULT_TITLE_MODEL.label} (par défaut)</option>
-					<option value="auto">Auto (modèle le moins cher)</option>
-					{!knownModel && modelValue !== "" && modelValue !== "auto" && (
-						<option value={modelValue}>{modelValue}</option>
-					)}
-					{models.map((m) => (
-						<option key={`${m.provider}/${m.model}`} value={`${m.provider}/${m.model}`}>
-							{m.label}
-						</option>
-					))}
-				</select>
-				<div className={styles.status}>
-					{models.length === 0
-						? "Liste des modèles chargée à l’ouverture… "
-						: `${models.length} modèles disponibles. `}
-					<button
-						type="button"
-						className={styles.modeButton}
-						style={{ padding: "2px 6px", fontSize: 11 }}
-						onClick={loadModels}
-					>
-						Recharger
-					</button>
-				</div>
-			</div>
-
+			<ModelField
+				key={modelLoad}
+				config={config}
+				save={save}
+				pending={action.pending}
+				reload={() => setModelLoad((value) => value + 1)}
+			/>
 			<div className={styles.group}>
 				<label className={styles.fieldLabel} htmlFor="global-title-effort">
-					Effort de raisonnement
+					{t("effort")}
 				</label>
 				<select
 					id="global-title-effort"
@@ -168,8 +92,8 @@ export function GlobalTitleSettingsSection() {
 					}}
 				>
 					{EFFORT_OPTIONS.map((option) => (
-						<option key={option.value} value={option.value}>
-							{option.label}
+						<option key={option} value={option}>
+							{t(option === "off" ? "effortOff" : option)}
 						</option>
 					))}
 				</select>
@@ -177,7 +101,7 @@ export function GlobalTitleSettingsSection() {
 
 			<div className={styles.group}>
 				<label className={styles.fieldLabel} htmlFor="global-title-maxlength">
-					Longueur maximale du titre (caractères)
+					{t("maxLength")}
 				</label>
 				{config && (
 					<input
@@ -203,16 +127,131 @@ export function GlobalTitleSettingsSection() {
 						}}
 					/>
 				)}
-				<p className={styles.help}>
-					Entre 10 et 200 caractères (défaut : {DEFAULT_MAX_TITLE_LENGTH}). Enregistré quand le champ perd le
-					focus.
-				</p>
+				<p className={styles.help}>{t("lengthHelp", DEFAULT_MAX_TITLE_LENGTH)}</p>
 			</div>
 
-			<output className={styles.status}>
-				{action.pending ? "Enregistrement…" : savedNote ? "Réglages enregistrés." : ""}
-			</output>
-			{action.error && <p className={styles.error}>{action.error}</p>}
+			<output className={styles.status}>{action.pending ? t("saving") : savedNote ? t("saved") : ""}</output>
+			{hold.kind === "unavailable" && (
+				<p role="alert" className={styles.error}>
+					{hold.why ?? t("settingsDenied")}
+				</p>
+			)}
+			{hold.kind === "failed" && (
+				<p role="alert" className={styles.error}>
+					{hold.error}
+				</p>
+			)}
+			{action.error && (
+				<p role="alert" className={styles.error}>
+					{action.error}
+				</p>
+			)}
+		</div>
+	);
+}
+
+/** The SDK's live picker reads the caller's offers. SessionModels.list is worker-only. */
+function ModelField({
+	config,
+	pending,
+	save,
+	reload,
+}: {
+	config: TitleConfig | undefined;
+	pending: boolean;
+	save: (next: TitleConfig) => void;
+	reload: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const root = useWorkspace(PI_WORKSPACE, ["info"]);
+	const offered = useSessionModels(root.kind === "ready" ? root.held.data.info.workspace : undefined, "new");
+	const models = useMemo(
+		() =>
+			root.kind === "ready" && offered.kind === "ready"
+				? offered.rows
+						.flatMap((row) =>
+							row.models.map((m) => ({
+								provider: row.provider,
+								model: m.model,
+								label: `${m.name || m.model} — ${row.name}`,
+							})),
+						)
+						.sort((a, b) => a.label.localeCompare(b.label))
+				: undefined,
+		[offered, root.kind],
+	);
+	const error =
+		root.kind === "failed"
+			? root.error
+			: root.kind === "unavailable"
+				? (root.why ?? t("listDenied"))
+				: offered.kind === "failed"
+					? offered.error
+					: offered.kind === "unavailable"
+						? offered.why
+						: undefined;
+	const modelValue = !config
+		? ""
+		: config.modelId === "auto"
+			? "auto"
+			: config.modelProvider && config.modelId
+				? `${config.modelProvider}/${config.modelId}`
+				: "";
+	const knownModel = models?.some((m) => `${m.provider}/${m.model}` === modelValue);
+
+	return (
+		<div className={styles.group}>
+			<label className={styles.fieldLabel} htmlFor="global-title-model">
+				{t("model")}
+			</label>
+			<select
+				id="global-title-model"
+				className={styles.select}
+				value={modelValue}
+				disabled={!config || pending}
+				onChange={(event) => {
+					if (!config) return;
+					const value = event.target.value;
+					if (value === "") save({ ...config, modelProvider: "", modelId: "" });
+					else if (value === "auto") save({ ...config, modelProvider: "", modelId: "auto" });
+					else {
+						const slash = value.indexOf("/");
+						if (slash > 0) {
+							save({ ...config, modelProvider: value.slice(0, slash), modelId: value.slice(slash + 1) });
+						}
+					}
+				}}
+			>
+				<option value="">{t("defaultModel", DEFAULT_TITLE_MODEL.label)}</option>
+				<option value="auto">{t("autoModel")}</option>
+				{!knownModel && modelValue !== "" && modelValue !== "auto" && (
+					<option value={modelValue}>{modelValue}</option>
+				)}
+				{models?.map((m) => (
+					<option key={`${m.provider}/${m.model}`} value={`${m.provider}/${m.model}`}>
+						{m.label}
+					</option>
+				))}
+			</select>
+			<div className={styles.status}>
+				{error ? (
+					<span className={styles.error} role="alert">
+						{error}
+					</span>
+				) : models ? (
+					t("modelCount", models.length)
+				) : (
+					t("loadingModels")
+				)}{" "}
+				<button
+					type="button"
+					className={styles.modeButton}
+					style={{ padding: "2px 6px", fontSize: 11 }}
+					onClick={reload}
+				>
+					{t("reload")}
+				</button>
+			</div>
 		</div>
 	);
 }

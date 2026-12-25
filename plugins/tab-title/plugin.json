@@ -1,8 +1,8 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "hermes.tabtitle",
+	"name": "satochiche.tabtitle",
 	"version": "0.1.0",
-	"title": "Conversation dans l’onglet",
-	"description": "Affiche dans l’onglet du navigateur le nom de la Thing active et celui de la conversation.",
+	"title": "Browser tab titles",
+	"description": "Show the active item and session name in the browser tab.",
 	"requires": ["pi.sessions"]
 }
