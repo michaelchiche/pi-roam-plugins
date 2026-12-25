@@ -72,3 +72,7 @@ done
 From the plugin folder, prepare dependencies as above, then run `npm run check` (TypeScript, Biome and Pi Roam validation) and `npm test`. Where provided, run `npm run test:page` for simulated UI tests. To include Chromium scenarios, set `CHROMIUM_BIN` to the browser executable and run `PI_ROAM_BROWSER_TESTS=1 npm test`. Integration tests may need sibling folders prepared; see each plugin's README.
 
 Screenshots use disposable test servers and synthetic conversations. Do not commit credentials, private session data, local configuration or generated SDK files.
+
+## License
+
+The original code and documentation in this repository are released under the [MIT License](LICENSE). Third-party dependencies and assets retain their respective licenses.

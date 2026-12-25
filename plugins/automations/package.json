@@ -1,6 +1,7 @@
 {
 	"name": "hermes-automations",
 	"version": "0.3.0",
+	"license": "MIT",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
