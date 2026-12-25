@@ -1,5 +1,7 @@
 # Session dashboard
 
+When [Follow-up](../followup/) is installed, your next actions appear here separately from unread replies. Opening a session never completes its action.
+
 See unread replies, pending requests and active sessions across Global and your projects on Pi Roam’s home screen. **New session** opens the Coding composer in Global without creating an empty conversation. Select any session to resume it. If you cannot create sessions in Global, the dashboard offers **Open Coding** instead.
 
 The sidebar shows available models, not subscription quotas. It moves below the session lists on small screens. No provider API calls or credentials are needed. Turn off **Use this home** to return to the classic view on this device. The guest and first-run screens stay unchanged.

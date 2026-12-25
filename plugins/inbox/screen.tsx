@@ -8,6 +8,7 @@ import {
 	ExpandMoreIcon,
 	FolderOpenIcon,
 	InboxIcon,
+	plugin,
 	RequestSheet,
 	SearchIcon,
 	useKeyMatch,
@@ -36,6 +37,8 @@ import {
 } from "./model.ts";
 import { keys, MessageList, Shortcuts, useChoiceKeys, useInboxKeys } from "./shortcuts.tsx";
 import { useFeed } from "./use-feed.ts";
+
+const NextActions = plugin("satochiche.followup").component<{ surface: "home" | "inbox" }>("list");
 
 export function InboxScreen() {
 	const me = useMe();
@@ -325,6 +328,7 @@ function Screen() {
 						if (rows) scroll.current = e.currentTarget.scrollTop;
 					}}
 				>
+					{tab === "waiting" && !filtered && <NextActions surface="inbox" />}
 					{feed.status !== "ready" ? (
 						<div className={s.notice}>
 							<output>{t(feed.status)}</output>

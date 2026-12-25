@@ -9,6 +9,7 @@ import {
 	PageConnection,
 	type PagedHold,
 	PiMark,
+	plugin,
 	useAction,
 	useHeld,
 	useLinkHref,
@@ -26,6 +27,8 @@ import styles from "./home.module.css";
 import { messages } from "./messages.ts";
 import { FollowUp, Recent, Working } from "./own.ts";
 import { Sidebar } from "./sidebar.tsx";
+
+const NextActions = plugin("satochiche.followup").component<{ surface: "home" | "inbox" }>("list");
 
 type List = PagedHold<Session>;
 
@@ -133,7 +136,7 @@ export function Dashboard({ pi, name, canCreate, onClassic }: DashboardProps) {
 							)}
 						</SessionList>
 					) : (
-						<div className={styles.empty} data-home-empty="">
+						<div className={styles.empty} data-home-empty="" data-home-settled={problem ? undefined : ""}>
 							<PiMark size={52} />
 							{problem ? (
 								problem !== "loading" && (
@@ -150,6 +153,7 @@ export function Dashboard({ pi, name, canCreate, onClassic }: DashboardProps) {
 						</div>
 					)}
 				</section>
+				<NextActions surface="home" />
 				{active.length > 0 && (
 					<SessionList pi={pi} label={t("active")} rows={active} list={working} kind="working" />
 				)}
