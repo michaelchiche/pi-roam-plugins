@@ -1,0 +1,13 @@
+node_modules/
+vendor/
+.impeccable/
+.env
+.env.*
+.npmrc
+*.log
+*.sqlite*
+*.db
+*.pem
+*.key
+.DS_Store
+coverage/

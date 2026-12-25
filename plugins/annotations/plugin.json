@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.annotations",
+	"version": "0.1.0",
+	"title": "Annotations d’images",
+	"description": "Annote les images et les visualisations puis prépare un brouillon ici ou dans un nouveau fil privé."
+}

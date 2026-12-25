@@ -1,0 +1,55 @@
+.dialog {
+	box-sizing: border-box;
+	position: fixed;
+	inset: 0;
+	margin: 0;
+	border: 0;
+	max-inline-size: none;
+	max-block-size: none;
+	inline-size: 100%;
+	block-size: 100dvh;
+	padding-inline: max(env(safe-area-inset-left), var(--semantic-dimension-space-padding-large))
+		max(env(safe-area-inset-right), var(--semantic-dimension-space-padding-large));
+	padding-block: max(env(safe-area-inset-top), var(--semantic-dimension-space-padding-large))
+		max(env(safe-area-inset-bottom), var(--semantic-dimension-space-padding-large));
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	overscroll-behavior: contain;
+}
+.dialog[open] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	justify-content: space-between;
+	flex-wrap: wrap;
+}
+.dialog button,
+.dialog select {
+	min-block-size: 2.75rem;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-surface);
+	color: inherit;
+	cursor: pointer;
+}
+.dialog button:hover {
+	background: var(--semantic-color-background-fill-secondary-information-hover);
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+.dialog button[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-primary-information);
+	color: var(--semantic-color-text-on-primary-fill);
+	border-color: transparent;
+}
+.dialog :focus-visible {
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: 2px;
+}

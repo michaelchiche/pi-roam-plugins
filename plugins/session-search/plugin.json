@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.finder",
+	"version": "0.1.0",
+	"requires": ["pi.search"],
+	"title": "Sessions dans Search",
+	"description": "Ajoute des extraits de messages dans Search et des filtres par projet, dossier de travail et rôle."
+}

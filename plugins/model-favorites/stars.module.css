@@ -1,0 +1,44 @@
+.line {
+	display: flex;
+	align-items: stretch;
+}
+.line .option {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+.star {
+	display: grid;
+	place-items: center;
+	flex: none;
+	inline-size: 2rem;
+	min-block-size: 2rem;
+	color: var(--semantic-color-text-secondary);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	padding: 0;
+	cursor: pointer;
+}
+.star svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+.star[aria-pressed="true"] {
+	color: var(--semantic-color-text-primary);
+}
+@media (hover: hover) {
+	.star:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+		color: var(--semantic-color-text-primary);
+	}
+}
+.star:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+@media (pointer: coarse) {
+	.star {
+		inline-size: 2.75rem;
+		min-block-size: 2.75rem;
+	}
+}

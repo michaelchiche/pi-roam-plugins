@@ -1,0 +1,45 @@
+.filters,
+.info,
+.more {
+	padding-inline: var(--semantic-dimension-space-padding-large);
+}
+.filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+.info {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	padding-block: var(--semantic-dimension-space-gap-small);
+}
+.highlight {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+.locations {
+	min-inline-size: 0;
+	contain: inline-size;
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	align-items: center;
+	flex-wrap: wrap;
+}
+.select {
+	min-inline-size: 0;
+	max-inline-size: min(100%, 22rem);
+	text-overflow: ellipsis;
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	border: 1px solid var(--semantic-color-background-fill-ghost-neutral-active);
+	border-radius: 4px;
+	padding: 4px 8px;
+	cursor: pointer;
+}
+.select option {
+	color: CanvasText;
+	background: Canvas;
+}

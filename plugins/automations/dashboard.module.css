@@ -1,0 +1,499 @@
+.root {
+	--line: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	--gap: var(--semantic-dimension-space-gap-medium);
+	--small: var(--semantic-dimension-space-gap-small);
+	--inset: var(--semantic-dimension-space-padding-xx-large);
+	--bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+	container-type: inline-size;
+	/* Coding only gives the proposal's parent a min-height. A definite basis keeps this
+	   the scroller and gives the canvas a height even in a tab beside Chat. */
+	flex: 1 1 0px;
+	width: 100%;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior-y: contain;
+	scroll-padding-bottom: calc(var(--semantic-dimension-size-top-navigation) + var(--bottom));
+	overflow-wrap: anywhere;
+	outline: none;
+}
+.content,
+.stack,
+.panel,
+.empty,
+.confirm,
+.footer {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	gap: var(--gap);
+}
+.content {
+	max-width: var(--semantic-dimension-size-max-width-text);
+	padding: var(--gap) var(--inset) calc(var(--gap) + var(--bottom));
+	margin-inline: auto;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+.between,
+.row,
+.identity {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: var(--small);
+}
+.between,
+.row {
+	flex-wrap: wrap;
+}
+.between {
+	justify-content: space-between;
+	gap: var(--gap);
+}
+.identity {
+	gap: var(--semantic-dimension-space-padding-large);
+}
+.columns {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--gap);
+}
+.columns > *,
+.between > *,
+.identity > *,
+.row > * {
+	min-width: 0;
+}
+.muted,
+.agentSummary {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+.agentName {
+	flex: 1 1 12rem;
+}
+.agentSummary {
+	display: block;
+	margin-block-start: var(--small);
+}
+.stepIssue {
+	padding: 0 var(--gap) var(--gap);
+}
+.warning,
+.stepIssue {
+	color: var(--semantic-color-text-warning);
+	font: var(--semantic-typography-ui-label);
+}
+.error {
+	color: var(--semantic-color-text-negative);
+}
+.panel,
+.empty {
+	padding: var(--inset);
+	border: var(--line);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-surface);
+}
+.panel[data-waiting] {
+	border-color: var(--semantic-color-border-warning);
+}
+.empty {
+	align-items: center;
+	text-align: center;
+	padding-block: var(--semantic-dimension-space-padding-xxxx-large);
+}
+.glyph {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: var(--semantic-dimension-size-large);
+	aspect-ratio: 1;
+	border-radius: var(--semantic-dimension-radius-large);
+	color: var(--semantic-color-icon-information);
+	background: var(--semantic-color-background-fill-secondary-information);
+}
+.glyph[data-advanced] {
+	color: var(--semantic-color-icon-positive);
+	background: var(--semantic-color-background-fill-secondary-positive);
+}
+.excerpt,
+.body,
+.error {
+	-webkit-user-select: text;
+	user-select: text;
+}
+.excerpt {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+}
+.instructions {
+	margin: 0;
+	padding-inline-start: var(--gap);
+	display: grid;
+	gap: var(--gap);
+}
+.instructions li {
+	min-width: 0;
+}
+.body {
+	background: var(--semantic-color-background-canvas);
+	padding: var(--semantic-dimension-space-padding-large);
+	max-height: var(--semantic-dimension-size-max-height-search-dialog);
+	overflow: auto;
+	white-space: pre-wrap;
+	border: var(--line);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+.panel summary {
+	width: fit-content;
+	cursor: pointer;
+	font: var(--semantic-typography-ui-label);
+}
+.panel details .body {
+	margin-block-start: var(--small);
+}
+.confirm {
+	border-top: var(--line);
+	padding-top: var(--gap);
+	color: var(--semantic-color-text-negative);
+}
+.footer {
+	position: sticky;
+	bottom: 0;
+	z-index: var(--semantic-number-layer-sticky);
+	align-items: stretch;
+	background: var(--semantic-color-background-canvas);
+	border-top: var(--line);
+	padding-block: var(--gap) calc(var(--gap) + var(--bottom));
+	gap: var(--small);
+}
+@container (max-width: 39rem) {
+	.columns {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.content {
+		--inset: var(--semantic-dimension-space-padding-x-large);
+		padding-top: var(--inset);
+		gap: var(--gap);
+	}
+	.between {
+		gap: var(--small);
+	}
+	.row {
+		column-gap: var(--semantic-dimension-space-gap-x-small);
+	}
+	.glyph {
+		width: var(--semantic-dimension-size-medium);
+	}
+}
+.tabs {
+	position: sticky;
+	top: 0;
+	z-index: var(--semantic-number-layer-sticky, 5);
+	display: flex;
+	gap: 4px;
+	padding: 4px;
+	background: var(--semantic-color-background-surface);
+	border: var(--line);
+	border-radius: 14px;
+}
+.tabs button,
+.nodeButton,
+.ordinal {
+	appearance: none;
+	min-width: 0;
+	color: inherit;
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+	font: inherit;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--small);
+}
+.tabs button {
+	flex: 1;
+	border-radius: 10px;
+	min-height: 40px;
+	font: var(--semantic-typography-ui-label);
+	color: var(--semantic-color-text-secondary);
+}
+.tabs button[aria-pressed="true"],
+.ordinal,
+.count,
+.progress li[data-current] b {
+	color: var(--semantic-color-icon-information);
+	background: var(--semantic-color-background-fill-secondary-information);
+}
+.count {
+	padding: 2px 6px;
+	border-radius: 20px;
+}
+.tabs button:hover,
+.node:hover {
+	box-shadow: inset 0 0 0 1px var(--semantic-color-border-secondary);
+}
+.tabs button:focus-visible,
+.nodeButton:focus-visible,
+.ordinal:focus-visible {
+	outline: 2px solid var(--semantic-color-icon-information);
+	outline-offset: 1px;
+}
+.workspace {
+	max-width: 22rem;
+}
+.canvas {
+	--step-gap: 22px;
+	--wire: color-mix(in srgb, var(--semantic-color-icon-information) 55%, transparent);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--step-gap);
+	padding: 14px;
+	border: var(--line);
+	border-radius: 20px;
+	background:
+		radial-gradient(circle, color-mix(in srgb, currentColor 11%, transparent) 0.8px, transparent 1px) center / 15px
+		15px,
+		var(--semantic-color-background-canvas);
+}
+.endpoint,
+.finish,
+.node,
+.join,
+.palette {
+	position: relative;
+	max-width: 100%;
+}
+.endpoint,
+.finish {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	background: var(--semantic-color-background-surface);
+	border: var(--line);
+	font: var(--semantic-typography-ui-label);
+	border-radius: 24px;
+	padding: 6px 14px;
+}
+.endpoint svg,
+.tabs svg,
+.finish svg,
+.nodeButton svg {
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+}
+.endpoint svg {
+	color: var(--semantic-color-icon-information);
+}
+.finish svg {
+	color: var(--semantic-color-icon-positive);
+}
+.canvas > * + *::before {
+	content: "";
+	position: absolute;
+	inset-inline-start: 50%;
+	bottom: 100%;
+	height: 23px;
+	border-left: 2px solid var(--wire);
+}
+.node::after,
+.finish::after {
+	content: "";
+	position: absolute;
+	left: calc(50% - 3px);
+	top: -11px;
+	width: 6px;
+	height: 6px;
+	transform: rotate(45deg);
+	border-right: 2px solid var(--wire);
+	border-bottom: 2px solid var(--wire);
+}
+.node,
+.palette {
+	background: var(--semantic-color-background-surface);
+	width: min(30rem, 100%);
+	border: var(--line);
+	border-radius: 16px;
+	box-shadow: 0 3px 8px #00000008;
+}
+.node[data-parallel] {
+	margin-block-start: calc(var(--small) - var(--step-gap));
+}
+.node[data-parallel]::before,
+.node[data-parallel]::after {
+	content: none;
+}
+.node[data-active],
+.node[data-drop] {
+	border-color: var(--semantic-color-icon-information);
+}
+.node[data-drop] {
+	box-shadow: 0 0 0 3px var(--wire);
+}
+.nodeTop {
+	display: flex;
+	align-items: center;
+	padding: 0 14px;
+	gap: 12px;
+}
+.ordinal {
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border-radius: 10px;
+	cursor: grab;
+	font-weight: 600;
+}
+.ordinal:active {
+	cursor: grabbing;
+}
+.nodeButton {
+	flex: 1;
+	justify-content: space-between;
+	text-align: start;
+	padding: 10px 0;
+}
+.nodeButton > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.nodeButton[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+.nodeButton .excerpt {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	margin-top: 3px;
+}
+.fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--gap);
+	padding: 16px;
+	border-top: var(--line);
+}
+.palette {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: center;
+	padding: 12px;
+}
+.disclosure {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+.disclosure summary {
+	cursor: pointer;
+	padding: 6px 0;
+}
+.disclosure[open] > div {
+	margin-top: 10px;
+	color: var(--semantic-color-text-primary);
+}
+.progress {
+	display: flex;
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+.progress li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+.progress li[data-current] {
+	color: inherit;
+}
+.progress b {
+	flex: none;
+	display: grid;
+	place-items: center;
+	border: var(--line);
+	border-radius: 100%;
+	width: 24px;
+	height: 24px;
+}
+@container (max-width: 30rem) {
+	.content {
+		padding: 12px;
+		gap: 12px;
+	}
+	.tabs button {
+		font-size: 12px;
+		padding: 2px;
+		gap: 2px;
+	}
+	.tabs button svg {
+		display: none;
+	}
+	.canvas {
+		padding: 14px 8px;
+	}
+	.nodeTop {
+		padding: 0 10px;
+		gap: 8px;
+	}
+	.ordinal {
+		width: 26px;
+		height: 26px;
+	}
+	.fields {
+		padding: 10px;
+	}
+	.footer .between {
+		justify-content: flex-end;
+		gap: 4px;
+	}
+}
+
+@container (max-width: 30rem) {
+	.workspace {
+		flex-basis: 100%;
+	}
+	.footer .row {
+		justify-content: flex-end;
+		gap: 4px;
+	}
+}
+/* The Mastra form is a list of settings, not a series of arrows between parallel agents. */
+.canvas[data-grouped] {
+	--step-gap: var(--gap);
+}
+.canvas[data-grouped] > *::before,
+.canvas[data-grouped] > *::after {
+	content: none;
+}
+
+/* The editor fills Pi's pane; leave the navigation and the other mounted drafts in place. */
+.content:has(> div:not([hidden]) > [data-studio]) {
+	height: 100%;
+	max-width: none;
+	padding: 0 0 var(--bottom);
+	gap: 0;
+	min-height: 360px;
+}
+.content:has(> div:not([hidden]) > [data-studio]) .tabs {
+	justify-content: center;
+	border-width: 0 0 1px;
+	border-radius: 0;
+}
+.content:has(> div:not([hidden]) > [data-studio]) .tabs button {
+	max-width: 180px;
+}
+.content:has(> div:not([hidden]) > [data-studio]) > .between {
+	padding: 4px 12px;
+}
+.content > div:not([hidden]):has(> [data-studio]) {
+	flex: 1;
+	min-height: 0;
+}

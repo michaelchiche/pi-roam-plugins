@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.d2",
+	"version": "0.1.0",
+	"title": "Diagrammes D2",
+	"description": "Affiche les diagrammes D2 dans les réponses avec zoom et correction du contraste.",
+	"requires": ["hermes.visualizations"]
+}

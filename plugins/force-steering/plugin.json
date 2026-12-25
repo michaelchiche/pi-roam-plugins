@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.steering",
+	"version": "0.1.0",
+	"title": "Forcer le steering",
+	"description": "Quand ton message attend la prochaine étape de Pi, interromps la réponse ou l’outil en cours pour reprendre avec ce message."
+}

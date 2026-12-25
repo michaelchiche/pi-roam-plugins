@@ -1,0 +1,245 @@
+[data-code-snippet]:has(> .frame) {
+	display: block;
+	padding: 0;
+	overflow: hidden;
+	min-inline-size: 0;
+}
+[data-code-snippet]:has(> .frame) > :not(.frame),
+[data-transcript-markdown] [data-hermes-paired] {
+	display: none;
+}
+.frame {
+	--muted: var(--semantic-color-text-secondary);
+	--rule: color-mix(in srgb, currentColor 13%, transparent);
+	--pos: var(--semantic-color-text-on-secondary-fill-positive);
+	--neg: var(--semantic-color-text-on-secondary-fill-negative);
+	font: var(--semantic-typography-ui-tertiary);
+	color: var(--semantic-color-text-primary);
+	min-inline-size: 0;
+	container-type: inline-size;
+}
+.bar,
+.tabs,
+.count,
+.names {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	user-select: none;
+}
+.bar {
+	padding: 5px 8px 5px 12px;
+	min-height: 32px;
+	border-bottom: 1px solid var(--rule);
+	gap: 9px;
+	flex-wrap: wrap;
+}
+.title {
+	font-weight: 550;
+	overflow: hidden;
+	white-space: nowrap;
+	max-width: 18ch;
+	text-overflow: ellipsis;
+}
+.title:only-of-type,
+.count {
+	margin-inline-end: auto;
+}
+.count {
+	font: var(--semantic-typography-code-secondary);
+	gap: 7px;
+}
+.count b:first-child {
+	color: var(--pos);
+}
+.count b:last-child {
+	color: var(--neg);
+}
+.tabs {
+	gap: 2px;
+}
+.tabs button {
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--muted);
+	font: inherit;
+	cursor: pointer;
+	padding: 5px 8px;
+	min-block-size: 30px;
+}
+.tabs button:hover,
+.tabs button[aria-pressed="true"] {
+	background: color-mix(in srgb, currentColor 10%, transparent);
+	color: inherit;
+}
+.tabs button:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 0;
+}
+.body,
+.source {
+	padding-block: 6px;
+	font: var(--semantic-typography-code-secondary);
+	tab-size: 2;
+	font-variant-numeric: tabular-nums;
+}
+.row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.row > :last-child {
+	border-inline-start: 1px solid var(--rule);
+}
+.names,
+.meta {
+	color: var(--muted);
+	padding: 4px 12px;
+	overflow-wrap: anywhere;
+}
+.names {
+	font: var(--semantic-typography-ui-tertiary);
+	justify-content: space-between;
+}
+.meta,
+.empty {
+	background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.line {
+	display: flex;
+	min-block-size: 1lh;
+	padding-inline: 6px 12px;
+}
+.gutter {
+	display: flex;
+	color: var(--muted);
+	user-select: none;
+	font-size: 0.91em;
+	line-height: inherit;
+	text-align: end;
+}
+.gutter span {
+	min-width: 3ch;
+	padding-inline-end: 1ch;
+}
+.gutter b {
+	width: 2ch;
+	text-align: center;
+}
+.text,
+.raw {
+	min-inline-size: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.raw {
+	padding: 4px 12px;
+}
+.line[data-kind="add"] {
+	--ink: var(--pos);
+	background: var(--semantic-color-background-fill-secondary-positive);
+}
+.line[data-kind="del"] {
+	--ink: var(--neg);
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+.line[data-kind="add"] .gutter,
+.line[data-kind="del"] .gutter {
+	color: var(--ink);
+}
+.change {
+	background: color-mix(in srgb, var(--ink) 18%, transparent);
+	border-radius: 2px;
+}
+@container (width < 430px) {
+	.bar {
+		padding-inline: 6px;
+		gap: 4px;
+	}
+	.tabs button {
+		padding-inline: 5px;
+	}
+	.line {
+		padding-inline: 2px 6px;
+	}
+	.line[data-side="left"] .gutter span,
+	.line[data-side="right"] .gutter span {
+		display: none;
+	}
+	.count,
+	.gutter {
+		font-size: 11px;
+	}
+}
+@container (width < 355px) {
+	.tabs {
+		order: 1;
+		flex-basis: 100%;
+	}
+	.tabs button {
+		flex: 1;
+	}
+}
+.sr {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	clip-path: inset(50%);
+	overflow: hidden;
+	user-select: none;
+}
+.gutter {
+	flex-shrink: 0;
+}
+.line[data-side="plain"] .gutter {
+	margin-inline-end: 0.6ch;
+}
+@media (pointer: coarse) {
+	.tabs button {
+		min-block-size: 38px;
+	}
+}
+.paths {
+	display: flex;
+	flex: 1 1 0;
+	min-inline-size: 12ch;
+	flex-direction: column;
+	align-items: start;
+	gap: 4px;
+}
+.path {
+	font: var(--semantic-typography-code-secondary);
+	color: inherit;
+	display: flex;
+	max-inline-size: 100%;
+	align-items: baseline;
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: start;
+}
+.path span {
+	color: var(--muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	flex: 0 1 auto;
+}
+.path strong {
+	overflow-wrap: anywhere;
+	font-weight: 550;
+	flex: 0 0 auto;
+	max-inline-size: 100%;
+}
+button.path {
+	cursor: pointer;
+}
+button.path:hover strong {
+	text-decoration: underline;
+}
+@container (width < 620px) {
+	.paths {
+		flex-basis: 100%;
+		padding-block-start: 5px;
+	}
+}

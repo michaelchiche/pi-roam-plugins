@@ -1,0 +1,134 @@
+import {
+	agentTool,
+	defineFacet,
+	forbidden,
+	invalid,
+	SessionRequestReceipt,
+	until,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { switchOf } from "@earendil-works/pi-roam/v1/harness";
+import { CODEMODE_TOOL_NAME, chord, raiseAsAgents, section } from "@earendil-works/pi-roam/v1/worker";
+import {
+	againWhen,
+	answered,
+	type CodeModeTool,
+	defineTool,
+	type HeldThing,
+	managedPart,
+	switchesTools,
+	thingHarness,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { ChoiceAnswer, ChoiceInput, ChoiceRequest, SEED, SWITCHES, Tools } from "./contract.ts";
+import { Answers, ByRequest } from "./own.ts";
+
+const ASK = agentTool(Tools.name, "ask");
+const READ = agentTool(Tools.name, "read");
+
+const ask = defineTool({
+	name: ASK,
+	description:
+		"Ask a person in this session to decide using one-click buttons or a custom answer in chat and Inbox. For non-empty options, give exactly one recommendation with your reason. Returns a receipt immediately, NOT the answer. The response arrives later as a status message in this conversation. On resolved, call " +
+		READ +
+		"({request}) for the text. End your turn after asking without repeating the options in prose, unless you still have independent work. Answers are shared with the session; never ask for secrets.",
+	parameters: ChoiceInput,
+	structuredOutputSchema: SessionRequestReceipt,
+	execute: async (args, _api, context) => {
+		const question = args.question.trim();
+		const options = args.options.map((option) => ({ ...option, label: option.label.trim() }));
+		const labels = new Set(options.map((option) => option.label));
+		if (!question || labels.has("") || labels.size !== options.length)
+			throw invalid("args", "Give a non-blank question and distinct, non-blank labels.");
+		if (options.length && options.filter((option) => option.recommendation !== undefined).length !== 1)
+			throw invalid("args", "Set recommendation on exactly one option: a short reason why you prefer it.");
+		if (options.reduce((size, option) => size + (option.image?.src.length ?? 0), 0) > 450000)
+			throw invalid("args", "Resize the image previews to at most 450000 data URL characters in total.");
+		const input = { ...args, question, options };
+		// Like native ask, raiseAsAgents opens its own Chord scope and binds the invocation.
+		return answered(await raiseAsAgents(ChoiceRequest, { input, why: input.context ?? "" }, context));
+	},
+});
+
+const read = defineTool({
+	name: READ,
+	description:
+		"Read the person's reply to this session's hermes.ask card by request id, only after its resolved status message. Returns {text, alternatives?}. If alternatives is true, the person requested new options, not a decision. Do not poll.",
+	parameters: ByRequest,
+	structuredOutputSchema: ChoiceAnswer,
+	replay: "safe",
+	execute: async (args, _api, context) =>
+		answered(await chord(async (ctx) => (await ctx.get(Answers, {})).read(args, ctx), context)),
+});
+
+const choices = section("hermes_choices", ({ agent }) => {
+	const has = (tool: string) => agent.callable.some(({ name }) => name === tool);
+	if (!agent.tools.some(({ name }) => name === CODEMODE_TOOL_NAME) || !has(READ)) return undefined;
+	const reply =
+		"On a resolved status for a hermes.ask card, get the person's answer with tools." +
+		READ +
+		"({request}). Never poll. Respect any qualification in a chosen answer. If alternatives is true, no choice was made.";
+	return has(ASK)
+		? "When a person needs to choose between 2+ options, use tools." +
+				ASK +
+				"({question, options:[{label, description?, recommendation?, image?:{src,alt}}], multi?}) instead of Markdown lists. Always set recommendation on exactly one option, even for multi: a short sentence in the person’s language explaining why you prefer it for their goal. Do not mark the label itself. For visual choices, show each alternative using a small inline PNG/JPEG/WebP data URL (from tools.read: 'data:' + file.mimeType + ';base64,' + file.data) and descriptive alt text. End your turn without repeating options unless independent work remains. " +
+				reply +
+				" In that case, use the feedback in text to ask again with genuinely different options."
+		: reply;
+});
+
+// Roam 1.10's switchedTools checks one switch per tool. Both tools need read:
+// a resolved status alone contains no answer. Never change the saved switches.
+function blockedBy(tool: CodeModeTool, off: readonly string[]) {
+	if (off.includes("read")) return "read";
+	const name = switchOf(tool.name);
+	return off.includes(name) ? name : undefined;
+}
+
+type SwitchesRef = HeldThing<typeof Tools>["ref"];
+
+// A script may still have the previous tools. Check the current grant and both
+// switches before any effect, even if the harness has not refreshed its offer yet.
+function guarded(tool: CodeModeTool, ref: SwitchesRef, current: () => boolean): CodeModeTool {
+	return {
+		...tool,
+		execute: async (args, api, context) => {
+			if (ref.state.value.kind === "loading") {
+				try {
+					await until(ref.state, (state) => state.kind !== "loading", context);
+				} catch {
+					context.abortSignal?.throwIfAborted();
+				}
+			}
+			const use = current() && ref.state.value.kind === "live" ? withTicks(ref, "use") : undefined;
+			if (!use) throw forbidden(`${tool.name} is no longer given here`);
+			const blocked = blockedBy(tool, use.disabled.value);
+			if (blocked) throw forbidden(`${tool.name} is unavailable: ${blocked} is switched off here`);
+			return tool.execute(args, api, context);
+		},
+	};
+}
+
+export default defineFacet((_host, self) => {
+	let current: SwitchesRef | undefined;
+	thingHarness(self, Tools, (things) => {
+		const nearest = things.at(-1);
+		const ref = nearest?.granted.has("use") ? nearest.ref : undefined;
+		current = ref;
+		if (!ref?.disabled) return {};
+		const off = ref.disabled.value;
+		return {
+			tools: [ask, read]
+				.filter((tool) => !blockedBy(tool, off))
+				.map((tool) => guarded(tool, ref, () => current === ref)),
+			prompt: [choices],
+			...managedPart(off),
+			again: againWhen([ref.disabled], (names) => names.join(",")),
+		};
+	});
+	switchesTools(self, Tools, {
+		description:
+			"Decision cards: one-click choices with optional image previews, multiple selection and a custom reply.",
+		names: SWITCHES,
+		seed: SEED,
+	});
+});

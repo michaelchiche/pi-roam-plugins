@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.home",
+	"version": "0.1.0",
+	"title": "Accueil des sessions",
+	"description": "Retrouver les réponses à lire, les demandes, les sessions actives et les modèles sur l’accueil de Pi Roam.",
+	"requires": ["pi.home", "pi.coding", "pi.sessions", "pi.providers", "pi.transcript"]
+}

@@ -1,0 +1,118 @@
+.bar,
+.modes,
+.labels > div,
+.slider {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+.bar {
+	justify-content: space-between;
+	flex-wrap: wrap;
+}
+.modes {
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+.labels,
+.stage {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.labels > div {
+	justify-content: center;
+	overflow-wrap: anywhere;
+}
+.labels b {
+	color: var(--semantic-color-text-information);
+}
+.labels select {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+.stage {
+	position: relative;
+	grid-template-rows: minmax(0, 1fr);
+	flex: 1;
+	min-block-size: 7rem;
+	overflow: hidden;
+	touch-action: none;
+	user-select: none;
+}
+.pane {
+	container-type: size;
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	background: var(--semantic-color-background-surface);
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.stage[data-zoomed="true"] {
+	cursor: grab;
+}
+.stage[data-zoomed="true"]:active {
+	cursor: grabbing;
+}
+.stage[data-overlay="true"] .pane {
+	grid-area: 1 / 1 / 2 / -1;
+}
+.pane img {
+	block-size: auto;
+	pointer-events: none;
+}
+.error {
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
+.divider {
+	position: absolute;
+	inset-block: 0;
+	inline-size: 2.5rem;
+	transform: translateX(-50%);
+	cursor: ew-resize;
+	display: grid;
+	place-items: center;
+}
+.divider::before,
+.divider::after {
+	content: "";
+	grid-area: 1 / 1;
+	background: var(--semantic-color-background-fill-primary-information);
+	border: 1px solid var(--semantic-color-text-on-primary-fill);
+}
+.divider::before {
+	inline-size: 2px;
+	block-size: 100%;
+}
+.divider::after {
+	inline-size: 1rem;
+	block-size: 2.5rem;
+	border-radius: var(--semantic-dimension-radius-full);
+}
+.slider {
+	flex: 1 1 11rem;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+.split {
+	flex: none;
+}
+.slider span {
+	min-inline-size: 3rem;
+	text-align: end;
+}
+.slider input {
+	flex: 1;
+	min-inline-size: 0;
+	accent-color: var(--semantic-color-background-fill-primary-information);
+	block-size: 2rem;
+	margin: 0;
+	cursor: pointer;
+}
+.hint {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	text-align: center;
+	margin: 0;
+}

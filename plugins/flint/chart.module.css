@@ -1,0 +1,31 @@
+.plot {
+	min-inline-size: 0;
+	block-size: clamp(236px, 36vh, 360px);
+	position: relative;
+	margin-block: 10px 0;
+}
+.plot canvas {
+	max-inline-size: 100%;
+}
+.table summary {
+	color: var(--semantic-color-text-secondary);
+	inline-size: fit-content;
+	align-content: center;
+}
+.rows {
+	max-block-size: 16rem;
+	overflow: auto;
+	overscroll-behavior: contain;
+	font-variant-numeric: tabular-nums;
+}
+.rows table {
+	border-collapse: collapse;
+	inline-size: 100%;
+}
+.rows :is(td, th) {
+	text-align: start;
+	padding: 5px 8px;
+}
+.rows tr:nth-child(even) {
+	background: var(--semantic-color-background-fill-secondary);
+}

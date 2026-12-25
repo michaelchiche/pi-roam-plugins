@@ -1,0 +1,54 @@
+--- model-picker.tsx
++++ model-picker.tsx
+@@ -32 +31,0 @@
+-	memo,
+@@ -46 +45 @@
+-import { groupedModels, type ListedModel, listedProviders, type ModelGroup, rankedModels } from "./model-list.ts";
++import { groupedModels, type ListedModel, listedProviders, rankedModels } from "./model-list.ts";
+@@ -49,0 +49 @@
++import { ModelOptions, starShortcut, useFavorites } from "../stars.tsx";
+@@ -547 +547 @@
+-	readonly groups: readonly ModelGroup[];
++	readonly list: ReturnType<typeof useFavorites>;
+@@ -583 +583,2 @@
+-	const all = useMemo(() => groups.flatMap((group) => group.models), [groups]);
++	const list = useFavorites(groups);
++	const { all } = list;
+@@ -631 +632 @@
+-		return { root, shown: { groups, found, searching, offered, none } satisfies Shown };
++		return { root, shown: { list, found, searching, offered, none } satisfies Shown };
+@@ -662 +663 @@
+-	groups,
++	list,
+@@ -686 +687 @@
+-				<SearchableDropdown.Input aria-label={t("search")} data-providers-search="" placeholder={t("search")} />
++				<SearchableDropdown.Input onKeyDownCapture={starShortcut} aria-label={t("search")} data-providers-search="" placeholder={t("search")} />
+@@ -695,12 +696 @@
+-			<SearchableDropdown.List aria-label={t("modelsTitle")}>
+-				{searching
+-					? found.map((each) => <ModelRow key={each.key} model={each} />)
+-					: groups.map((group) => (
+-							<SearchableDropdown.Group data-providers-group={group.provider} key={group.provider}>
+-								<SearchableDropdown.GroupLabel>{group.providerLabel}</SearchableDropdown.GroupLabel>
+-								{group.models.map((each) => (
+-									<ModelRow key={each.key} model={each} />
+-								))}
+-							</SearchableDropdown.Group>
+-						))}
+-			</SearchableDropdown.List>
++			<ModelOptions list={list} found={found} searching={searching} label={t("modelsTitle")} />
+@@ -710,14 +699,0 @@
+-
+-/**
+- * A model's row: its name, its provider's name after it, the check. Memoized: its model is the same object for as long
+- * as the rows are, so a keystroke renders only the rows that came or went.
+- */
+-const ModelRow = memo(function ModelRow({ model }: { readonly model: ListedModel }) {
+-	return (
+-		<SearchableDropdown.Item className={styles.option} data-providers-model={model.info.model} value={model}>
+-			{model.info.name}
+-			<span className={styles.provider}>{model.providerLabel}</span>
+-			<SearchableDropdown.ItemIndicator data-providers-check="" />
+-		</SearchableDropdown.Item>
+-	);
+-});

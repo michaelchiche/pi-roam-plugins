@@ -1,0 +1,71 @@
+/* The original scrolling code and native Copy button remain in the DOM. Only a successful
+   preview opts them out; removing the portal restores the native layout without cleanup. */
+[data-code-snippet]:has(> .visual) {
+	flex-direction: column-reverse;
+	align-items: stretch;
+	color: var(--semantic-color-text-primary);
+	gap: 0;
+}
+[data-code-snippet]:has(> .visual[data-preview]) > :not(.visual) {
+	display: none;
+}
+[data-code-snippet]:has(> .visual) > span {
+	inset-block-start: auto;
+	inset-block-end: 0;
+}
+.visual {
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+	padding: 8px 12px 12px;
+	color: var(--semantic-color-text-primary);
+}
+.visual [data-visual-tools] {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-block-size: 32px;
+	flex-wrap: wrap;
+	color: var(--semantic-color-text-secondary);
+}
+.label {
+	flex: 1;
+	min-inline-size: 4ch;
+	font-weight: 550;
+	color: var(--semantic-color-text-primary);
+}
+.visual [data-visual-tools] button,
+.visual :where(button[aria-haspopup]),
+.visual summary {
+	font: inherit;
+	color: inherit;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+.visual [data-visual-tools] button,
+.visual summary {
+	font-weight: 500;
+	min-block-size: 32px;
+	padding: 4px 8px;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+.visual [data-visual-tools] button:hover,
+.visual summary:hover {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+}
+.visual :is(button, summary):focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+.error {
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+@media (pointer: coarse) {
+	.visual [data-visual-tools] button,
+	.visual summary {
+		min-block-size: 44px;
+	}
+}

@@ -1,0 +1,15 @@
+# Code et différences
+
+`hermes.diffs` enrichit les blocs de code des réponses terminées dans Pi Roam sans modifier le Markdown. Il utilise l’emplacement `hermes.visualizations.code-blocks` de l’extension locale de visualisation (à installer en premier avec le fichier `code-slot.ts`). Il n’envoie pas le code à un service externe.
+
+- Le chemin affiché vient des en-têtes Git, sinon d’un chemin unique en code en ligne dans le paragraphe ou titre précédent (par exemple `src/instrumentation.ts:34`). Pour une comparaison, le placer avant le libellé Avant. Un clic ouvre le fichier si la session fournit un lien. Sans chemin explicite, aucun nom n’est inventé.
+- Utiliser une clôture Markdown `diff` ou `patch` pour un extrait signé ou un patch Git. Les en-têtes `@@` donnent les vrais numéros. Sans en-tête, les numéros sont relatifs à l’extrait.
+- Pour comparer deux versions, écrire un paragraphe **Avant :**, un bloc avec langage, **Après :**, puis un bloc du même langage. Les libellés anglais Before / After conviennent aussi. Pas de rapprochement de deux blocs sans ces libellés.
+- La vue passe à deux colonnes dès 670 px utiles. Les boutons Unifié, Côte à côte et Source priment sur la largeur. La copie de la barre prend le patch original ou la version après ; Source permet de copier la version avant. Le bouton de copie de la réponse garde le Markdown original.
+- Les extraits de code ordinaires indiquent leur langage et leurs numéros de ligne. Les blocs sans langage, le texte brut et les langages `d2`, `flint` et `mermaid` restent réservés au rendu natif ou à leur moteur.
+
+Avec le [socle de visualisation](../visualizations/README.md) à jour, la propriété facultative `reservedLanguages` de `code-blocks` exclut aussi **tous les langages enregistrés** par les moteurs, avant même la recherche de paires Avant / Après. Cela vaut aussi en cas d’erreur de rendu ou de dépassement de la limite d’aperçus. Avec un ancien socle, le plugin conserve ses exclusions historiques ; mettre les deux plugins à jour pour les moteurs tiers.
+
+Calcul local par `@pierre/patches` (WebAssembly, lignes et mots), coloration Shiki partagée par Pi Roam. Activation à proximité de l’écran. Repli sur le rendu natif en cas d’ambiguïté, de bloc ouvert ou de taille excessive (600 lignes ou 60 000 caractères par bloc, 20 rendus par réponse). Les extraits diff sans nom de fichier utilisent une heuristique pour TypeScript. Les documents et les outils ne sont pas modifiés.
+
+Développement : avec les dépendances Pi Roam 1.10.0, `npm run check`, `npm test`, `npm run test:page` (ajout et retrait des réservations sur une page simulée) puis `npm run test:browser` (Chromium et les dossiers frères `visualizations` et `d2` préparés, y compris les assets D2, nécessaires pour ce test uniquement). Pour désactiver, couper `hermes.diffs` dans les plugins, sans enlever le socle de visualisation.

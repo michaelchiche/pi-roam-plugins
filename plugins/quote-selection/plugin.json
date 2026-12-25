@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.quote",
+	"version": "0.1.0",
+	"title": "Citer un extrait",
+	"description": "Cite un passage de la réponse de Pi ici ou dans une nouvelle discussion privée, avec ou sans les derniers échanges."
+}

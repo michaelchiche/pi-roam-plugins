@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.favorites",
+	"version": "0.1.0",
+	"title": "Modèles favoris",
+	"description": "Épingler des modèles en tête du sélecteur de Pi Roam.",
+	"requires": ["pi.providers"]
+}

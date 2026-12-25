@@ -1,0 +1,38 @@
+.caption {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	flex: 1;
+}
+.caption strong {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.caption span {
+	white-space: nowrap;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+.arrow {
+	display: grid;
+	place-items: center;
+	min-inline-size: 2.75rem;
+}
+.stage {
+	flex: 1;
+	min-block-size: 0;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	place-items: center;
+	overflow-wrap: anywhere;
+	touch-action: pan-y pinch-zoom;
+	user-select: none;
+}
+.stage img {
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: contain;
+}

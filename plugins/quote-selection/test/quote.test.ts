@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { quoteChip } from "../quote.ts";
+
+it("keeps multiline code and only shortens the preview", () => {
+	const code = `  if (ok) {\r\n    ${"🟢".repeat(100)}\r\n  }`;
+	const chip = quoteChip(code);
+	assert.ok(chip);
+	assert.ok(chip.text.endsWith(code.replaceAll("\r\n", "\n")));
+	assert.ok(chip.label.endsWith("…") && chip.label.isWellFormed());
+	assert.notEqual(chip.id, quoteChip(code)?.id);
+});
+it("ignores whitespace and normalizes line separators before Markdown quoting", () => {
+	assert.equal(quoteChip("   \n\t"), null);
+	assert.ok(quoteChip("ligne 1\rligne 2\u2028ligne 3")?.text.endsWith("\nligne 1\nligne 2\nligne 3"));
+});

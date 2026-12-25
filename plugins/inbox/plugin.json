@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.inbox",
+	"version": "0.1.0",
+	"title": "Inbox · Décisions et rapports",
+	"description": "Retrouver sous Rechercher les décisions en attente et les rapports à lire. Répondre sans perdre la liste et consulter l’historique personnel.",
+	"requires": ["pi.chrome", "pi.coding", "pi.commands", "pi.sessions", "pi.transcript"]
+}

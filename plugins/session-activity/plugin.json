@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.activity",
+	"version": "0.2.0",
+	"title": "Activité de la session",
+	"description": "Anime l’icône de l’onglet du navigateur tant que Pi travaille dans la session affichée.",
+	"requires": ["pi.sessions"]
+}

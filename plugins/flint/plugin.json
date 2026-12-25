@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.flint",
+	"version": "0.1.0",
+	"title": "Graphiques Flint",
+	"description": "Affiche les graphiques Microsoft Flint et leurs tableaux de données dans les réponses.",
+	"requires": ["hermes.visualizations"]
+}

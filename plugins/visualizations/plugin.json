@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.visualizations",
+	"version": "0.3.0",
+	"title": "Visualisations en ligne",
+	"description": "Intègre les moteurs de rendu actifs et les blocs de code dans les réponses terminées."
+}

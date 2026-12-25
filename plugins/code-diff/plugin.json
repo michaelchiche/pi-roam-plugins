@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.diffs",
+	"version": "0.1.0",
+	"title": "Code et différences",
+	"description": "Affiche les extraits de code, les patchs Git et les paires Avant / Après dans les réponses, en vue unifiée ou côte à côte.",
+	"requires": ["hermes.visualizations"]
+}

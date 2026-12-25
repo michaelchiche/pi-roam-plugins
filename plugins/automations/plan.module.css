@@ -1,0 +1,48 @@
+.plan {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--small);
+	min-width: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+.scroll {
+	flex: 1 1 100%;
+	max-height: min(56dvh, 36rem);
+	min-width: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	border: var(--line);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-surface);
+}
+.stage {
+	max-width: 100%;
+	margin-inline: auto;
+	position: relative;
+}
+.stage img {
+	width: 100%;
+	height: auto;
+	display: block;
+	max-width: none;
+}
+.stage button {
+	appearance: none;
+	margin: 0;
+	padding: 0;
+	border: none;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: transparent;
+	cursor: pointer;
+	position: absolute;
+}
+.stage button:hover,
+.stage button:focus-visible {
+	outline: 2px solid var(--semantic-color-icon-information);
+	outline-offset: 2px;
+}
+.stage button:active {
+	background: color-mix(in srgb, var(--semantic-color-icon-information) 16%, transparent);
+}

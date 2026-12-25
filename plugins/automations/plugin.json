@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "hermes.automations",
+	"version": "0.3.0",
+	"title": "Automations",
+	"description": "Planifier des routines et piloter des workflows multi-étapes dans des sessions Pi Roam."
+}

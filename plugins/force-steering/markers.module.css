@@ -1,0 +1,13 @@
+/* No empty row under the composer. The template only locates its own transcript. */
+[data-composer-below]:has(.anchor):not(:has(> * > :not(template))) {
+	display: none;
+}
+
+/* Keep Pi's original label intact for unmount, reconnect or plugin removal. */
+[data-transcript-marker="stopped"]:has(> .forced) > span:not(.forced) {
+	display: none;
+}
+
+.forced > svg {
+	color: var(--semantic-color-icon-information);
+}
