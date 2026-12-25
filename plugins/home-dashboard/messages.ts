@@ -9,7 +9,7 @@ export const messages = home.messages({
 		next: "New replies will appear here.",
 		waiting: (n: number, more: boolean) =>
 			n === 0 && !more
-				? "Nothing needs your attention."
+				? "No pending requests or unread replies."
 				: `${n}${more ? "+" : ""} ${n === 1 && !more ? "item needs" : "items need"} your attention.`,
 		working: (n: number, more: boolean) =>
 			n === 1 && !more ? "One active session." : `${n}${more ? "+" : ""} active sessions.`,
@@ -50,7 +50,7 @@ export const messages = home.messages({
 		next: "Les prochaines réponses s’afficheront ici.",
 		waiting: (n: number, more: boolean) =>
 			n === 0 && !more
-				? "Rien en attente."
+				? "Aucune demande en attente ni réponse non lue."
 				: `${n}${more ? "+" : ""} ${n === 1 && !more ? "élément" : "éléments"} à consulter.`,
 		working: (n: number, more: boolean) =>
 			n === 1 && !more ? "Une session en cours." : `${n}${more ? "+" : ""} sessions en cours.`,

@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-18 individually installable plugins for Pi Roam. Answer agent questions, search past conversations and review changes without leaving the session.
+19 individually installable plugins for Pi Roam. Answer agent questions, search past conversations and review changes without leaving the session.
 
 Plugin controls follow Pi Roam’s language, with English as the fallback and French translations included. Switching languages does not translate your messages, code or saved prompts. Each plugin includes an English guide and its own tests. [Browse the screenshots](docs/screenshots/) or [jump to the catalog](#catalog).
 
@@ -42,6 +42,7 @@ To return to the original checkout, stop any new schedules, disable the replacem
 
 | Navigation | Plugin ID | What it does |
 | --- | --- | --- |
+| [Follow-up](plugins/followup/) | `satochiche.followup` | Save a next action per session. Resume, defer or complete it in Coding, Home or Inbox. |
 | [Home](plugins/home-dashboard/) | `satochiche.home` | See replies to read, outstanding requests, activity and available models on the home screen. |
 | [Inbox](plugins/inbox/) | `satochiche.inbox` | Answer pending requests, find past decisions and separate informational reports. No report producer required. |
 | [Finder](plugins/session-search/) | `satochiche.finder` | Search message excerpts and filter sessions by project, directory or role. |

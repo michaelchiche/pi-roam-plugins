@@ -397,3 +397,8 @@
 		flex-wrap: wrap;
 	}
 }
+
+/* Show the actual next actions in place of the large empty reply placeholder. */
+.focus:has([data-home-settled]):has(+ [data-followup-list="home"]) {
+	display: none;
+}

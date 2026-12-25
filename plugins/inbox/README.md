@@ -1,5 +1,7 @@
 # Inbox
 
+When [Follow-up](../followup/) is installed, your next actions appear here under Pending when no filter is applied. They never affect the decision badge.
+
 Open **Inbox** below **Search** in the Coding sidebar to answer requests and review reports without leaving your list. The badge counts only decisions that need your attention. Three pending questions and two reports show up as **Inbox 3**.
 
 Inbox follows Pi Roam’s language preference, with French and English built in and English as the fallback. Dates and times use your locale. Questions, answers and report content stay in their original language. Pi and the plugins that supply response forms control their own translations.
