@@ -3,6 +3,6 @@
 	"name": "satochiche.archive",
 	"title": "Archive suggestions",
 	"version": "0.1.0",
-	"description": "Offer to archive a finished conversation after a clear sign-off or verified merge. Never archive without a click.",
+	"description": "Suggest archiving after the agent reports completion, a clear sign-off or a verified merge. Never archive without a click.",
 	"requires": ["pi.sessions", "pi.transcript", "pi.harness"]
 }

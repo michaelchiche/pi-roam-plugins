@@ -3,6 +3,7 @@ import { it } from "node:test";
 import type { PersonId } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import type { ConversationView } from "@earendil-works/pi-roam/v1/web";
+import { COMPLETION_MARK, COMPLETION_TOOL } from "../plugin.ts";
 import { candidate, closes, lifetime } from "../policy.ts";
 
 const result = "Le correctif est installé. Tests réussis.";
@@ -172,4 +173,99 @@ it("checks the tool turn and rejects errors and interleaved instructions", () =>
 		),
 		undefined,
 	);
+});
+
+const work = input("Parfait, livre la correction et vérifie le déploiement.");
+const done = assistant("C’est déjà fait ! La mise à jour est active. Tu peux tester dès maintenant.");
+const signalCall = { type: "toolCall", id: "finish-1", name: COMPLETION_TOOL, arguments: {} };
+function call(...calls: unknown[]) {
+	return { kind: "pi.assistant", model: [{ role: "assistant", stopReason: "toolUse", content: calls }] };
+}
+function receipt(overrides: object = {}) {
+	return {
+		kind: "pi.tool-result",
+		model: [
+			{
+				role: "toolResult",
+				toolCallId: signalCall.id,
+				toolName: COMPLETION_TOOL,
+				isError: false,
+				details: COMPLETION_MARK,
+				...overrides,
+			},
+		],
+	};
+}
+const report = [call(signalCall), receipt()];
+const offer = (entries: unknown[]) => candidate(activity, conversation, view(entries), person, 101);
+
+it("uses a final completion report rather than matching the wording of a task or its answer", () => {
+	assert.equal(offer([work, done]), undefined);
+	assert.ok(offer([work, { kind: "pi.system", model: [{ role: "system" }] }, ...report, done]));
+	assert.deepEqual(offer([work, ...report, done]), { id: 9, expires: 100 + lifetime });
+	const release = input("C’est parfait, merge la PR et déploie.");
+	const verified = assistant("C’est déjà fait ! PR fusionnée. Version déployée et vérifiée. Aucune erreur.");
+	assert.equal(offer([release, verified]), undefined);
+	assert.ok(offer([release, ...report, verified]));
+	assert.ok(offer([input("Prepare the release notes."), ...report, assistant("The notes are saved.")]));
+	assert.ok(offer([work, ...report, assistant("Deployed. 64 passed, 0 failed.")]));
+	const check = { ...signalCall, name: "check", id: "check-1" };
+	assert.ok(
+		offer([
+			work,
+			call(check),
+			receipt({ toolName: check.name, toolCallId: check.id, details: null }),
+			...report,
+			done,
+		]),
+	);
+});
+
+it("requires a successful, standalone tool call and its matching receipt, never words or a stale signal", () => {
+	const other = { ...signalCall, name: "check", id: "check-1" };
+	const aborted = call(signalCall);
+	aborted.model[0].stopReason = "aborted";
+	for (const entries of [
+		[work, assistant(`${COMPLETION_TOOL} ${COMPLETION_MARK}`)],
+		[work, receipt(), done],
+		[work, call(signalCall), done],
+		[work, aborted, receipt(), done],
+		[assistant(result), input(signOff), call(signalCall), assistant(ok)],
+		[input("Fusionne"), call(signalCall), receipt({ toolName: other.name }), assistant("PR fusionnée et vérifiée.")],
+		[work, call(signalCall), receipt({ isError: true }), done],
+		[work, call(signalCall), receipt({ details: "unrelated" }), done],
+		[work, call(signalCall), receipt({ toolCallId: "wrong" }), done],
+		[work, call({ ...signalCall, id: "" }), receipt({ toolCallId: "" }), done],
+		[work, call(signalCall), receipt({ toolName: other.name }), done],
+		[work, call({ ...signalCall, name: "other" }), receipt(), done],
+		[work, call(other, signalCall), receipt(), done],
+		[work, ...report, call(other), receipt({ toolName: other.name, toolCallId: other.id }), done],
+		[work, ...report, done, input("Another task"), done],
+		[work, ...report, input("One more change"), done],
+		[work, ...report],
+		[work, ...report, assistant("")],
+		[work, ...report, assistant("Deployment is still pending.")],
+		[work, ...report, assistant("Le déploiement a échoué.")],
+		[work, ...report, assistant("Je n’ai pas déployé la version.")],
+		[work, ...report, assistant("Merged but not deployed.")],
+		[work, ...report, assistant("On continue ?")],
+		[work, ...report, assistant("La PR est ouverte.")],
+		[work, ...report, assistant("Je vais archiver cette discussion.")],
+	])
+		assert.equal(offer(entries), undefined, JSON.stringify(entries));
+});
+
+it("retains the person, main conversation, idle, queue and expiry gates on a reported completion", () => {
+	const entries = [work, ...report, done];
+	assert.equal(offer([{ ...work, data: { ...work.data, chat: { messages: 1 } } }, ...report, done]), undefined);
+	for (const author of [{ kind: "agent" }, { kind: "plugin" }, { kind: "person", person: "other" }])
+		assert.equal(offer([input("Fix it", author), ...report, done]), undefined);
+	assert.equal(candidate(activity, conversation, view(entries), person, 100 + lifetime), undefined);
+	assert.equal(candidate(activity, conversation, view(entries, {}, [{}]), person, 101), undefined);
+	assert.equal(candidate(activity, conversation, view(entries, { runFailure: {} }), person, 101), undefined);
+	for (const changes of [{ busy: 1 }, { main: "2" }, { run: "running" }, { answeredAt: 99 }])
+		assert.equal(
+			candidate({ ...activity, summary: { ...summary, ...changes } }, conversation, view(entries), person, 101),
+			undefined,
+		);
 });

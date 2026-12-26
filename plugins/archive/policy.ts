@@ -8,8 +8,9 @@ import {
 	saidParts,
 } from "@earendil-works/pi-roam/v1/harness";
 import type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-roam/v1/web";
+import { COMPLETION_MARK, COMPLETION_TOOL } from "./plugin.ts";
 
-// A quiet thread is not necessarily finished. Only two narrow paths can qualify.
+// Without a report, only two narrow text-based fallbacks can qualify.
 function normalize(text: string) {
 	return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
 }
@@ -18,16 +19,19 @@ const signOff =
 const unresolved =
 	/\?|\b(?:mais|sauf|reste|restent|encore|ensuite|prochaine etape|a faire|a suivre|a (?:re)?voir|a (?:re)?tester|a valider|a confirmer|a fusionner|a relire|attends?|attente|en cours|en suspens|pour l'instant|si tu|a toi|je continue|je poursuis|je lance|je reviens|je te tiens|je vais|je peux|il faut|tu peux|dois|faut|bloqu\w*|echec\w*|echoue\w*|impossible|non|pas|jamais|sans|probleme|erreur\w*|partiel\w*|brouillon|provisoire|propos\w*|revue|review|pending|waiting|awaiting|still|next|todo|to do|i'll|i will|if you|let me know|but|need\w*|should|not|cannot|failed|failure|error\w*|draft|open|in progress|ongoing|blocked|unresolved|remaining|discussion archivee|conversation archived)\b|n't\b/;
 const openPr = /\b(?:pr|pull request|mr)\b.{0,70}\b(?:ouvert\w*|creee?|pre[tv]\w*|publiee?|opened|ready|created)\b/;
+const archivePrompt = /\b(?:archiver|archive) (?:ce|cette|la|the|this)\b/;
+// A successful test summary may contain words such as “échec” or “error”.
+function statusText(text: string) {
+	return text.replace(/\b(?:0|aucun|aucune|zero|sans|no) (?:echecs?|erreurs?|failures?|errors?|failed)\b/g, "ok");
+}
 function clear(text: string) {
-	// A successful test summary may contain words such as “échec” or “error”.
-	const status = text.replace(/\b(?:0|aucun|aucune|zero|sans|no) (?:echecs?|erreurs?|failures?|errors?)\b/g, "ok");
+	const status = statusText(text);
 	return text.length > 0 && text.length <= 6000 && !unresolved.test(status) && !openPr.test(status);
 }
 export function closes(request: string, previous: string, reply: string, usedTool: boolean) {
 	const input = normalize(request);
 	const answer = normalize(reply).replace(/[*_]/g, "");
-	if (input.length > 300 || !clear(answer) || /\b(?:archiver|archive) (?:ce|cette|la|the|this)\b/.test(answer))
-		return false;
+	if (input.length > 300 || !clear(answer) || archivePrompt.test(answer)) return false;
 	if (!usedTool)
 		return signOff.test(input) && previous.length <= 6000 && clear(normalize(previous)) && answer.length <= 240;
 	// A tutorial, a plan, or just opening a PR isn't a verified merge. Require an imperative,
@@ -55,6 +59,47 @@ function finalText(entry: EntryRecord | undefined) {
 		.map((p) => (p.type === "text" ? p.text : ""))
 		.join("")
 		.trim();
+}
+
+// Only accept the last round, issued alone and paired by call id. A quoted tool name,
+// a result from another tool or a call followed by more work cannot mark a turn done.
+function completionRound(call: EntryRecord | undefined, result: EntryRecord | undefined) {
+	const message = call?.model?.[0];
+	const receipt = result?.model?.[0];
+	if (
+		call?.kind !== "pi.assistant" ||
+		message?.role !== "assistant" ||
+		message.stopReason !== "toolUse" ||
+		result?.kind !== "pi.tool-result" ||
+		receipt?.role !== "toolResult" ||
+		receipt.toolName !== COMPLETION_TOOL ||
+		receipt.isError !== false
+	)
+		return false;
+	const calls = message.content.filter((part) => part.type === "toolCall");
+	return (
+		calls.length === 1 &&
+		calls[0]?.name === COMPLETION_TOOL &&
+		!!calls[0].id &&
+		calls[0].id === receipt.toolCallId &&
+		receipt.details === COMPLETION_MARK
+	);
+}
+
+// The signal supplies the positive decision, not a particular wording or answer length.
+// Obvious contradictions in the final reply still veto a premature report.
+function contradictsReport(reply: string) {
+	const text = statusText(normalize(reply).replace(/[*_`]/g, ""));
+	return (
+		archivePrompt.test(text) ||
+		openPr.test(text) ||
+		/\b(?:(?:pas|non) (?:encore )?(?:termine|fusionne|deploye|verifie)e?|not (?:yet )?(?:done|merged|deployed|verified))\b/.test(
+			text,
+		) ||
+		/[?？]$|\b(?:en attente|en cours|a confirmer|a valider|a fusionner|a deployer|bloque[es]*|echecs?|echoue[es]*|pending|awaiting|still running|in progress|blocked|failed|failures?)\b/.test(
+			text,
+		)
+	);
 }
 
 export const lifetime = 12 * 60 * 60 * 1000;
@@ -86,8 +131,11 @@ export function candidate(
 	const answer = finalText(last);
 	const time = last?.model?.[0]?.timestamp;
 	if (!last || !answer || !time || s.answeredAt !== time || now < time || now - time >= lifetime) return;
+	const offer = { id: last.id, expires: time + lifetime };
+	const reported = completionRound(entries.at(-3), entries.at(-2));
 	let tool = false;
-	for (let i = entries.length - 2; i >= 0; i--) {
+	// Skip the final answer and, if present, the two entries of its verified tool round.
+	for (let i = entries.length - (reported ? 4 : 2); i >= 0; i--) {
 		const entry = entries[i];
 		const m = entry.model?.[0];
 		const author = inputAuthor(entry);
@@ -97,20 +145,26 @@ export function candidate(
 				author.kind !== "person" ||
 				author.person !== person ||
 				inputChat(entry) ||
-				inputMentions(entry).length ||
-				m?.role !== "user" ||
-				typeof m.content === "string"
+				m?.role !== "user"
 			)
 				return;
+			if (reported) return contradictsReport(answer) ? undefined : offer;
+			if (inputMentions(entry).length || typeof m.content === "string") return;
 			const parts = saidParts(m.content, entry);
 			const first = parts[0];
 			if (parts.length !== 1 || first?.type !== "text") return;
-			if (closes(first.text, finalText(entries[i - 1]), answer, tool))
-				return { id: last.id, expires: time + lifetime };
-			return;
+			return closes(first.text, finalText(entries[i - 1]), answer, tool) ? offer : undefined;
 		}
-		if (m?.role === "toolResult" && m.isError === false) tool = true;
-		else if (m?.role !== "assistant" || !m.content.some((p) => p.type === "toolCall")) return;
+		// Durable records its prompt after the first input and again when it changes.
+		if (reported && entry.kind === "pi.system" && m?.role === "system") continue;
+		// A stale or incomplete report must not count as ordinary tool use for the merge fallback.
+		if (m?.role === "toolResult") {
+			if (m.isError !== false || m.toolName === COMPLETION_TOOL) return;
+			tool = true;
+		} else if (m?.role === "assistant") {
+			const calls = m.content.filter((part) => part.type === "toolCall");
+			if (!calls.length || calls.some((c) => c.name === COMPLETION_TOOL)) return;
+		} else return;
 	}
 	return;
 }

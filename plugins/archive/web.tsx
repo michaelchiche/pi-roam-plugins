@@ -20,15 +20,20 @@ import {
 	useRegistry,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type ComposerButtonProps, composerPart, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./archive.module.css";
 import { messages } from "./messages.ts";
-import { archive } from "./plugin.ts";
+import { archive, COMPLETION_TOOL } from "./plugin.ts";
 import { candidate } from "./policy.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	toolCard(self, COMPLETION_TOOL, {
+		describe: () => ({ kind: "agent", verb: messages.message("report") }),
+		summary: (count, place) => ({ message: messages.message("reports", count, place), count }),
+		input: () => null,
+	});
 	composerPart(self, { slot: "below", part: archive.id("suggestion"), component: Suggestion });
 });
 function Suggestion({ where: { session, conversation } }: ComposerButtonProps) {
