@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-19 individually installable plugins for Pi Roam. Answer agent questions, search past conversations and review changes without leaving the session.
+20 individually installable plugins for Pi Roam. Answer agent questions, search past conversations and review changes without leaving the session.
 
 Plugin controls follow Pi Roam’s language, with English as the fallback and French translations included. Switching languages does not translate your messages, code or saved prompts. Each plugin includes an English guide and its own tests. [Browse the screenshots](docs/screenshots/) or [jump to the catalog](#catalog).
 
@@ -35,6 +35,7 @@ To return to the original checkout, stop any new schedules, disable the replacem
 | Conversations | Plugin ID | What it does |
 | --- | --- | --- |
 | [Ask](plugins/satochiche-ask/) | `satochiche.ask` | Offer a choice with a recommendation, image previews, multiple selections or a free-text answer. Requires Code Mode for agent tools. |
+| [Archive suggestions](plugins/archive/) | `satochiche.archive` | Offer to archive a finished thread after a clear sign-off or verified merge. Requires an explicit click. |
 | [Quote](plugins/quote-selection/) | `satochiche.quote` | Quote a reply in the current draft or start a private discussion with selected context. |
 | [Annotations](plugins/annotations/) | `satochiche.annotations` | Pin comments to images and prepare a draft with an annotated copy. See setup below. |
 | [Steering](plugins/force-steering/) | `satochiche.steering` | Interrupt a running turn to deliver a queued correction. Interrupting a tool does not undo its effects. |
