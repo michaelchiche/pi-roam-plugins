@@ -8,7 +8,8 @@
 	overflow-wrap: anywhere;
 }
 
-.options {
+.options,
+.change {
 	margin: 0;
 	padding: 0;
 	border: 0;
@@ -183,16 +184,13 @@
 	margin-block-start: var(--semantic-dimension-space-gap-x-small);
 }
 
+/* One answer per row, regardless of how many previews the card contains. */
 .gallery {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-small);
-	margin-block-start: var(--semantic-dimension-space-gap-x-small);
-}
-
-.gallery > .single,
-.gallery > .option {
-	flex-basis: 100%;
+	container-type: inline-size;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
 }
 
 .single .option,
@@ -201,22 +199,67 @@
 	margin: 0;
 }
 
-.illustrated {
-	container-type: inline-size;
-	flex: 1 1 8.5rem;
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 0;
+.illustrated,
+.pair {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-.illustrated .single,
-.illustrated .option {
-	flex: 1;
+.pair {
+	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+}
+
+.pair figure,
+.pair p,
+.pair pre {
+	margin: 0;
+	min-inline-size: 0;
+}
+
+.pair figcaption {
+	margin-block-end: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.pair pre,
+.pair p {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+
+.pair code {
+	font: var(--semantic-typography-code-primary);
+	tab-size: 2;
+}
+
+@container (min-width: 32rem) {
+	.illustrated {
+		grid-template-columns: min(32%, 17rem) minmax(0, 1fr);
+		gap: var(--semantic-dimension-space-gap-small);
+	}
+	.illustrated .preview {
+		min-block-size: 100%;
+	}
+}
+
+@container (min-width: 40rem) {
+	.pair {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
 }
 
 .preview,
 .unavailable {
+	box-sizing: border-box;
+	min-inline-size: 0;
 	position: relative;
 	display: grid;
 	place-items: center;
@@ -317,15 +360,15 @@
 .comment span {
 	display: none;
 }
-@container (max-width: 11rem) {
-	.illustrated .single {
+@container (max-width: 15rem) {
+	.gallery .single {
 		flex-direction: column;
 	}
-	.illustrated .comment {
+	.gallery .comment {
 		inline-size: 100%;
 		min-block-size: 2.5rem;
 	}
-	.illustrated .comment span {
+	.gallery .comment span {
 		display: inline;
 	}
 }

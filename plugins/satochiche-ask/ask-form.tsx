@@ -26,13 +26,14 @@ function compose(
 }
 
 type Option = AskProps["input"]["options"][number];
+type Example = NonNullable<Option["comparison"]>;
+type ImagePair = Extract<Example, { kind: "image" }>;
 
 // Keep inspection separate from the one-click vote, including for keyboard users.
-function Preview({ image, label, open }: { image: NonNullable<Option["image"]>; label: string; open: () => void }) {
+function Preview({ image, action, open }: { image: NonNullable<Option["image"]>; action: string; open: () => void }) {
 	const { t } = useMessages(messages);
 	const [broken, setBroken] = useState(false);
 	if (broken) return <p className={styles.unavailable}>{t("unavailable", image.alt)}</p>;
-	const action = t("preview", label);
 	return (
 		<button
 			type="button"
@@ -60,6 +61,42 @@ function Preview({ image, label, open }: { image: NonNullable<Option["image"]>; 
 	);
 }
 
+// The two sides illustrate one choice. Neither side is itself an answer.
+function BeforeAfter({
+	label,
+	example,
+	compare,
+}: {
+	label: string;
+	example: Example;
+	compare: (pair: ImagePair) => void;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.pair}>
+			{(["before", "after"] as const).map((side) => (
+				<figure key={side}>
+					<figcaption>{t(side)}</figcaption>
+					{example.kind === "image" ? (
+						<Preview
+							key={example[side].src}
+							image={example[side]}
+							action={`${t("compareOption", label)}. ${t(side)}`}
+							open={() => compare(example)}
+						/>
+					) : example.kind === "code" ? (
+						<pre>
+							<code>{example[side]}</code>
+						</pre>
+					) : (
+						<p>{example[side]}</p>
+					)}
+				</figure>
+			))}
+		</div>
+	);
+}
+
 // Roam supplies the question, context (why) and status above both forms.
 export function AskForm({
 	input,
@@ -77,7 +114,7 @@ export function AskForm({
 	const { t } = useMessages(messages);
 	const field = useId();
 	const [editor, setEditor] = useState<Editor>();
-	const [viewer, setViewer] = useState<number | "compare">();
+	const [viewer, setViewer] = useState<number | "compare" | ImagePair>();
 	const fieldRef = useRef<HTMLInputElement>(null);
 	const opener = useRef<HTMLButtonElement>(null);
 	const edit = (button: HTMLButtonElement, label?: string) => {
@@ -104,7 +141,8 @@ export function AskForm({
 	const busy = refreshing || pending || !canAnswer;
 	const options = input.options;
 	const images = options.flatMap(({ label, image }) => (image ? [{ label, ...image }] : []));
-	const illustrated = images.length > 0;
+	const illustrated = images.length > 0 || options.some(({ comparison }) => comparison?.kind === "image");
+	const hasExamples = illustrated || options.some(({ comparison }) => comparison);
 	const multi = input.multi && options.length > 0;
 	const free = draft?.text ?? "";
 	const selected = multi
@@ -136,8 +174,8 @@ export function AskForm({
 						<legend>
 							{illustrated ? (multi ? t("multiImages") : t("singleImages")) : multi ? t("multi") : t("single")}
 						</legend>
-						<div className={illustrated ? styles.gallery : undefined}>
-							{options.map(({ label, description, image, recommendation }) => {
+						<div className={hasExamples ? styles.gallery : undefined}>
+							{options.map(({ label, description, image, comparison, recommendation }) => {
 								const words = (
 									<span className={styles.words} key={label}>
 										<strong className={styles.title}>
@@ -201,11 +239,19 @@ export function AskForm({
 										</button>
 									</div>
 								);
+								if (comparison) {
+									return (
+										<fieldset className={styles.change} key={label} aria-label={label}>
+											{control}
+											<BeforeAfter label={label} example={comparison} compare={setViewer} />
+										</fieldset>
+									);
+								}
 								return image ? (
 									<div className={styles.illustrated} key={label}>
 										<Preview
 											image={image}
-											label={label}
+											action={t("preview", label)}
 											key={image.src}
 											open={() => setViewer(images.findIndex((item) => item.label === label))}
 										/>
@@ -310,6 +356,15 @@ export function AskForm({
 			)}
 			{!busy && viewer === "compare" && images.length >= 2 && (
 				<Comparison images={images} dismiss={() => setViewer(undefined)} />
+			)}
+			{!busy && typeof viewer === "object" && (
+				<Comparison
+					images={[
+						{ label: t("before"), ...viewer.before },
+						{ label: t("after"), ...viewer.after },
+					]}
+					dismiss={() => setViewer(undefined)}
+				/>
 			)}
 		</>
 	);
