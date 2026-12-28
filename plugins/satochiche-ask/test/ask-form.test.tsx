@@ -132,6 +132,65 @@ it("shows a retryable failure and keeps the draft", async () => {
 const logo = { src: "data:image/png;base64,AAAA", alt: "The blue symbol" };
 const visual = { ...input, options: [{ label: "Logo", image: logo }, { label: "No logo" }] };
 
+it("shows no before/after labels for unrelated choices, even with multiple images", async () => {
+	render({ input: { ...visual, options: [...visual.options, { label: "Other", image: logo }] } });
+	await page.screen.findByRole("button", { name: "Compare images" });
+	assert.equal(page.screen.queryByText(/^(Before|After)$/), null);
+});
+
+it("shows selectable code and text only for the relevant choices, outside the voting controls", async () => {
+	page.behavior.setLanguage("fr");
+	const before = "if (i < n) next();";
+	const after = "if (i < n) {\n  next();\n}";
+	const options = [
+		{ label: "Accolades", comparison: { kind: "code" as const, before, after } },
+		{ label: "Texte", comparison: { kind: "text" as const, before: "OK", after: "Enregistrer" } },
+		{ label: "Autre" },
+	];
+	render({ input: { ...input, options } });
+	const group = within(await page.screen.findByRole("group", { name: "Accolades" }));
+	assert.ok(group.getByText("Avant"));
+	assert.ok(group.getByText("Après"));
+	const snippets = group.getAllByRole("code");
+	assert.deepEqual(
+		snippets.map((element) => element.textContent),
+		[before, after],
+	);
+	await page.user.click(snippets[1]);
+	await page.user.click(page.screen.getByText("Enregistrer"));
+	assert.deepEqual(replies, []);
+	assert.equal(page.screen.getAllByText("Avant").length, 2);
+	assert.equal(page.screen.queryByRole("img"), null);
+	await page.user.click(group.getByRole("button", { name: "Accolades" }));
+	assert.deepEqual(replies, [{ text: "Accolades" }]);
+});
+
+it("opens just one option's image pair without submitting or modifying a multi-selection", async () => {
+	const after = { src: "data:image/png;base64,BBBB", alt: "The red symbol" };
+	const options = [
+		{ label: "Original", image: { ...logo, alt: "Independent option" } },
+		{ label: "Recolor", comparison: { kind: "image" as const, before: logo, after } },
+	];
+	render({ input: { ...input, options, multi: true }, compact: false });
+	await page.user.click(await page.screen.findByRole("checkbox", { name: "Recolor" }));
+	await page.user.type(page.screen.getByRole("textbox"), "On desktop");
+	assert.equal(page.screen.queryByRole("button", { name: "Compare images" }), null);
+	for (const name of [logo.alt, after.alt]) {
+		await page.user.click(page.screen.getByRole("img", { name }));
+		const modal = within(page.screen.getByRole("dialog"));
+		assert.ok(modal.getByText("Before"));
+		assert.ok(modal.getByText("After"));
+		assert.deepEqual(
+			modal.getAllByRole("img").map((image) => image.getAttribute("alt")),
+			[logo.alt, after.alt],
+		);
+		await page.user.click(modal.getByRole("button", { name: "Close" }));
+	}
+	assert.deepEqual(replies, []);
+	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
+	assert.deepEqual(replies, [{ text: "Recolor\nOn desktop" }]);
+});
+
 it("opens a single image without navigation or voting, then sends only the label", async () => {
 	render({ input: visual });
 	const thumb = await page.screen.findByRole("img", { name: logo.alt });
@@ -294,8 +353,9 @@ it("compares distinct images with shared zoom, a split and reset, without voting
 	const zoom = modal.getByRole("slider", { name: "Synchronized zoom" });
 	fireEvent.change(zoom, { target: { value: "250" } });
 	for (const img of modal.getAllByRole("img")) assert.match(img.style.transform, /scale\(2.5\)/);
-	await page.user.click(modal.getByRole("button", { name: "Before / after" }));
-	fireEvent.change(modal.getByRole("slider", { name: "Before / after divider" }), { target: { value: "35" } });
+	assert.equal(modal.queryByText(/before|after/i), null);
+	await page.user.click(modal.getByRole("button", { name: "Overlay" }));
+	fireEvent.change(modal.getByRole("slider", { name: "Image divider" }), { target: { value: "35" } });
 	assert.match(modal.getAllByRole("img")[1].parentElement?.style.clipPath ?? "", /35%/);
 	await page.user.click(modal.getByRole("button", { name: "Reset" }));
 	assert.equal((zoom as HTMLInputElement).value, "100");

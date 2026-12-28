@@ -30,9 +30,29 @@ The call returns a receipt, **not an answer**. Don’t repeat the options or pol
 - **Suggest other options** opens an optional reason field. **Ask** sends a request for alternatives without sending checked choices. If `alternatives` is true in the result, no decision was made. Offer a fresh set of options based on the feedback if `ask` is available. **Decline** closes the request without asking for more options.
 - **Cancel** or Escape in the note or reason field restores the original draft and selection without sending them.
 
+## Show what one option changes
+
+Use `comparison` **only when seeing the same example before and after helps the person decide**. Show the actual starting point, or identify an illustrative example as such. Independent alternatives, a new idea with no baseline and options that are already clear need no comparison. Don't make the two versions separate answers.
+
+```js
+// One option in options[]. For code, prefer selectable text over screenshots.
+const option = {
+  label: "Require braces around single statements",
+  comparison: {
+    kind: "code",
+    before: "if (ready) save();",
+    after: "if (ready) {\n  save();\n}"
+  }
+}
+```
+
+Use `kind: "code"` or `"text"` with two short, distinct strings (1–1,200 characters each, no Markdown fences). For a visual change use `kind: "image"` with two different `{src, alt}` previews under the same image limits as below. Use `comparison` **instead of** `image` on that option. Selecting text or opening a pair doesn't vote. The examples aren't part of the reply. Existing cards keep their original content.
+
 ## Compare images
 
-Click an image to enlarge it **without voting**. Use the arrows, Left/Right keys or a horizontal swipe to cycle through the illustrated options. With two or more images, choose **Compare images** for side-by-side or **Before / after** views. Pick A and B if there are more than two images. Zoom (100–600%) and pan affect both images. Drag an image to pan, or focus a button and use the arrow keys. Drag the divider or use its slider to adjust the split. **Close** or Escape returns to the card with your draft intact.
+Each choice has its own row. A single preview sits beside the answer when space permits and above it in narrower panes. Before and after examples appear together under their answer and stack in narrow panes. Click either image of a pair to compare just those two versions.
+
+Click an independent preview to enlarge it **without voting**. Use the arrows, Left/Right keys or a horizontal swipe to cycle through the illustrated options. With two or more independent previews, choose **Compare images** for side-by-side or **Overlay** views. Pick A and B if there are more than two images. Zoom (100–600%) and pan affect both images. Drag an image to pan, or focus a button and use the arrow keys. Drag the divider or use its slider to adjust the split. **Close** or Escape returns to the card with your draft intact.
 
 ```js
 async function variant(path, label, alt) {
@@ -100,13 +120,33 @@ Le reçu est immédiat. Ne répète pas la question et n’attends pas en boucle
 
 Avec `multi: true`, la personne peut combiner ses choix et une réponse libre. Les libellés, dans l’ordre proposé, puis le texte libre sont séparés par des sauts de ligne. Avec `options: []`, seule la saisie libre est proposée.
 
+### Montrer ce que change une proposition
+
+Ajoute `comparison` **uniquement si voir le même exemple avant et après aide à décider**. Pars de l’existant ou indique clairement qu’il s’agit d’un exemple fictif. N’invente pas d’état initial. Pour des idées indépendantes ou une proposition déjà claire, garde un choix simple.
+
+```js
+// Une seule réponse dans options[], pas un vote par version.
+const option = {
+  label: "Exiger des accolades pour une instruction isolée",
+  comparison: {
+    kind: "code",
+    before: "if (ready) save();",
+    after: "if (ready) {\n  save();\n}"
+  }
+}
+```
+
+Pour le code ou la rédaction, fournis deux chaînes distinctes de 1 à 1 200 caractères, sans balises Markdown (`kind: "code"` ou `"text"`). Le texte est copiable. Pour une évolution visuelle, utilise `kind: "image"` avec deux aperçus `{src, alt}` différents, soumis aux mêmes limites que ci-dessous. Renseigne `comparison` **à la place de** `image` pour cette option. Les exemples ne sont jamais envoyés dans la réponse. Les anciennes cartes gardent leur contenu.
+
 ### Comparer des images
 
-Pour un choix visuel, montre chaque variante dans `options[].image` au lieu de la décrire uniquement. Dans l’Inbox comme dans la conversation, clique sur une image pour l’ouvrir en plein écran sans valider de choix. Les boutons, les touches ← et → ou un balayage horizontal permettent de parcourir en boucle les images de cette question, dans l’ordre des options. « Fermer » ou Échap revient à la carte en conservant le brouillon et les cases cochées.
+Chaque réponse occupe sa propre ligne. L’aperçu simple se place à côté du choix ou au-dessus si la place manque. Les exemples « Avant » et « Après » apparaissent sous leur choix et s’empilent dans un panneau étroit. Cliquer sur l’une des deux images ouvre la comparaison de cette paire uniquement.
 
-Le bouton sous l’image envoie le libellé. En mode multiple, coche les choix puis valide. On peut mêler images et options textuelles.
+Pour des variantes indépendantes, montre chaque variante dans `options[].image` au lieu de la décrire uniquement. Dans l’Inbox comme dans la conversation, clique sur une image pour l’ouvrir en plein écran sans valider de choix. Les boutons, les touches ← et → ou un balayage horizontal permettent de parcourir en boucle les images de cette question, dans l’ordre des options. « Fermer » ou Échap revient à la carte en conservant le brouillon et les cases cochées.
 
-À partir de deux images, « Comparer les images » ouvre une vue plein écran. Avec trois images ou plus, les menus A et B permettent de choisir la paire. Le zoom (100 à 600 %) et les déplacements sont synchronisés : fais glisser une image ou utilise les flèches depuis un bouton. En mode « Avant / après », déplace la séparation directement sur l’image ou utilise le curseur. « Fermer » ou Échap revient à la carte sans envoyer de réponse.
+Le bouton du choix envoie le libellé. En mode multiple, coche les choix puis valide. On peut mêler images et options textuelles.
+
+À partir de deux aperçus indépendants, « Comparer les images » ouvre une vue plein écran. Avec trois images ou plus, les menus A et B permettent de choisir la paire. Le zoom (100 à 600 %) et les déplacements sont synchronisés : fais glisser une image ou utilise les flèches depuis un bouton. En mode « Superposer », déplace la séparation directement sur l’image ou utilise le curseur. « Fermer » ou Échap revient à la carte sans envoyer de réponse.
 
 ```js
 async function variant(path, label, alt) {

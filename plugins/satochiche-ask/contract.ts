@@ -1,4 +1,17 @@
-import { arr, bool, described, editor, invalid, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	described,
+	editor,
+	invalid,
+	lit,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { askPlugin } from "./plugin.ts";
 
@@ -17,6 +30,15 @@ const Preview = obj({
 	alt: described(str({ min: 1, max: 300, pattern: "\\S" }), "What visually distinguishes this option."),
 });
 
+const Excerpt = str({ min: 1, max: 1200, pattern: "\\S" });
+const Example = described(
+	union([
+		obj({ kind: oneOf("code", "text"), before: Excerpt, after: Excerpt }),
+		obj({ kind: lit("image"), before: Preview, after: Preview }),
+	]),
+	"Only when a change is clearer in context: the same example before and after this option. Use short raw strings (up to 1200 characters each) or two inline images. Omit for independent alternatives.",
+);
+
 export const ChoiceInput = obj({
 	question: str({ min: 1, max: 4000 }),
 	context: opt(described(str({ max: 4000 }), "Brief background, shown under the question.")),
@@ -26,6 +48,7 @@ export const ChoiceInput = obj({
 				label: str({ min: 1, max: 200 }),
 				description: opt(str({ max: 400 })),
 				image: opt(Preview),
+				comparison: opt(Example),
 				recommendation: opt(
 					described(
 						str({ min: 1, max: 180, pattern: "\\S" }),
@@ -35,7 +58,7 @@ export const ChoiceInput = obj({
 			}),
 			{ max: 20 },
 		),
-		"Distinct labels. Set recommendation on exactly one option unless the list is empty. Optional descriptions and previews (450000 characters total for images). [] for free text only.",
+		"Distinct labels. Set recommendation on exactly one option unless the list is empty. Optional description and either an image or a comparison (450000 characters total for all images). [] for free text only.",
 	),
 	multi: opt(described(bool(), "Allow several choices plus free text, submitted together.")),
 });
@@ -46,7 +69,7 @@ export const ChoiceAnswer = obj({
 });
 
 export const ChoiceRequest = askPlugin.request("choice", {
-	version: 4,
+	version: 5,
 	// All additions since V1 are optional. Never infer advice or intent for historical cards.
 	migrate: {
 		input: (old) => old as Static<typeof ChoiceInput>,

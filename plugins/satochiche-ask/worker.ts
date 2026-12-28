@@ -28,7 +28,7 @@ const READ = agentTool(Tools.name, "read");
 const ask = defineTool({
 	name: ASK,
 	description:
-		"Ask a person in this session to decide using one-click buttons or a custom answer in chat and Inbox. Write the question, context, labels, descriptions, alt text and recommendation in the person’s language. For non-empty options, give exactly one recommendation with your reason. Returns a receipt immediately, NOT the answer. The response arrives later as a status message in this conversation. On resolved, call " +
+		"Ask a person in this session to decide using one-click buttons or a custom answer in chat and Inbox. Write the question, context, labels, descriptions, alt text and recommendation in the person’s language. For non-empty options, give exactly one recommendation with your reason. Add a comparison instead of an image only if seeing the same example before and after clarifies a proposed change. Returns a receipt immediately, NOT the answer. The response arrives later as a status message in this conversation. On resolved, call " +
 		READ +
 		"({request}) for the text. End your turn after asking without repeating the options in prose, unless you still have independent work. Answers are shared with the session; never ask for secrets.",
 	parameters: ChoiceInput,
@@ -41,8 +41,26 @@ const ask = defineTool({
 			throw invalid("args", "Give a non-blank question and distinct, non-blank labels.");
 		if (options.length && options.filter((option) => option.recommendation !== undefined).length !== 1)
 			throw invalid("args", "Set recommendation on exactly one option: a short reason why you prefer it.");
-		if (options.reduce((size, option) => size + (option.image?.src.length ?? 0), 0) > 450000)
+		let imageSize = 0;
+		for (const { image, comparison } of options) {
+			if (image && comparison) {
+				throw invalid("args", "Use either image or comparison on an option, not both.");
+			}
+			if (image) {
+				imageSize += image.src.length;
+			} else if (comparison?.kind === "image") {
+				const { before, after } = comparison;
+				if (before.src === after.src) {
+					throw invalid("args", "Use different images or omit the comparison.");
+				}
+				imageSize += before.src.length + after.src.length;
+			} else if (comparison && comparison.before === comparison.after) {
+				throw invalid("args", "Show what changes or omit the comparison.");
+			}
+		}
+		if (imageSize > 450000) {
 			throw invalid("args", "Resize the image previews to at most 450000 data URL characters in total.");
+		}
 		const input = { ...args, question, options };
 		// Like native ask, raiseAsAgents opens its own Chord scope and binds the invocation.
 		return answered(await raiseAsAgents(ChoiceRequest, { input, why: input.context ?? "" }, context));
@@ -70,7 +88,9 @@ const choices = section("satochiche_choices", ({ agent }) => {
 	return has(ASK)
 		? "When a person needs to choose between 2+ options, use tools." +
 				ASK +
-				"({question, options:[{label, description?, recommendation?, image?:{src,alt}}], multi?}) instead of Markdown lists. Always set recommendation on exactly one option, even for multi: a short sentence in the person’s language explaining why you prefer it for their goal. Do not mark the label itself. For visual choices, show each alternative using a small inline PNG/JPEG/WebP data URL (from tools.read: 'data:' + file.mimeType + ';base64,' + file.data) and descriptive alt text. End your turn without repeating options unless independent work remains. " +
+				"({question, options:[{label, description?, recommendation?, image?:{src,alt}, comparison?}], multi?}) instead of Markdown lists. Always set recommendation on exactly one option, even for multi: a short sentence in the person’s language explaining why you prefer it for their goal. Do not mark the label itself. " +
+				"Only when seeing the change helps decide, show the same example before and after within that option using comparison:{kind:'code'|'text'|'image',before,after} instead of image. For lint or formatting rules use short raw code strings, not screenshots. Use the actual starting point or clearly flag an illustrative example. Never invent a current state or compare unrelated alternatives as before/after. " +
+				"For visual choices, show each alternative with a preview (two for an image comparison): small inline PNG/JPEG/WebP data URL (from tools.read: 'data:' + file.mimeType + ';base64,' + file.data) and descriptive alt text. End your turn without repeating options unless independent work remains. " +
 				reply +
 				" In that case, use the feedback in text to ask again with genuinely different options."
 		: reply;

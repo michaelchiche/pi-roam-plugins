@@ -66,6 +66,31 @@ it("preserves v3 recommendations and answers without inferring an alternatives r
 	assert.deepEqual(ChoiceRequest.answerAt(answer, 3), answer);
 });
 
+it("preserves v4 cards without inferring a comparison from separate images", () => {
+	const old = { ...input, options: input.options.map((option) => ({ ...option, image: preview })) };
+	assert.deepEqual(ChoiceRequest.inputAt(old, 4), old);
+	const answer = { text: "Other ideas", alternatives: true };
+	assert.deepEqual(ChoiceRequest.answerAt(answer, 4), answer);
+});
+
+const change = { kind: "code", before: "if (ok) save();", after: "if (ok) {\n  save();\n}" };
+it("requires two nonblank, bounded examples of the same kind and only inline images", () => {
+	const check = (comparison: unknown) =>
+		ChoiceRequest.inputAt({ ...input, options: [{ label: "Style", comparison }] });
+	check(change);
+	check({ ...change, kind: "text" });
+	check({ kind: "image", before: preview, after: { ...preview, src: "data:image/png;base64,BBBB" } });
+	for (const bad of [
+		{ kind: "code", after: "only one side" },
+		{ ...change, before: " \n " },
+		{ ...change, after: "a".repeat(1201) },
+		{ ...change, before: preview },
+		{ kind: "image", before: { ...preview, src: "https://example.com/image.jpg" }, after: preview },
+		{ kind: "image", before: preview, after: { ...preview, alt: "" } },
+	])
+		assert.throws(() => check(bad));
+});
+
 it("rejects blank and oversized recommendation reasons", () => {
 	for (const recommendation of ["", "  ", "x".repeat(181)])
 		assert.throws(() => ChoiceRequest.inputAt({ ...input, options: [{ label: "Note", recommendation }] }));
@@ -202,6 +227,32 @@ it("does not expose ask in Code Mode or create an Inbox card when a local overri
 	assert.deepEqual(server.errors, []);
 });
 
+it("rejects ambiguous examples and counts both sides towards the image limit", async (t) => {
+	const { run } = await withAgent(t);
+	const invalidExamples = await run(`
+		const image = (letter) => ({src:"data:image/png;base64," + letter.repeat(115000),alt:letter});
+		const pair = {kind:"image",before:image("A"),after:image("B")};
+		const errors = [];
+		for (const options of [
+			[{image: image("A"), comparison:pair}],
+			[{comparison:{kind:"code",before:"a",after:"a"}}],
+			[{comparison:{...pair,after:pair.before}}],
+			[{comparison:pair},{image:image("C")},{image:image("D")}],
+		]) {
+			options[0].recommendation = "Shorter";
+			try {
+				await tools.satochiche__ask__tools__ask({question:"Which?",options:options.map((o,i) => ({...o,label:String(i)}))});
+			} catch (error) { errors.push(String(error)) }
+		}
+		return {errors}
+	`);
+	assert.equal(invalidExamples.errors.length, 4);
+	assert.match(invalidExamples.errors[0], /either image or comparison/);
+	assert.match(invalidExamples.errors[1], /omit the comparison/);
+	assert.match(invalidExamples.errors[2], /omit the comparison/);
+	assert.match(invalidExamples.errors[3], /450000/);
+});
+
 it("offers the seeded tool, places the request in the Inbox and returns only its session's answer", async (t) => {
 	const { server, harness, run, principal, things, where } = await withAgent(t);
 	const recommendation = "Une page suffit pour la réunion de demain.";
@@ -213,7 +264,10 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 	}
 	const illustrated = {
 		...input,
-		options: [{ label: "Note", image: preview, recommendation }, { label: "Diaporama" }],
+		options: [
+			{ label: "Note", image: preview, recommendation },
+			{ label: "Diaporama", comparison: { kind: "text", before: "OK", after: "Présenter" } },
+		],
 	};
 	const receipt = await run(`return await tools.satochiche__ask__tools__ask(${JSON.stringify(illustrated)})`);
 	assert.equal(receipt.status, "open");
@@ -221,6 +275,7 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 		harness.sections().get("satochiche_choices") ?? "",
 		/satochiche__ask__tools__ask.*recommendation on exactly one option/,
 	);
+	assert.match(harness.sections().get("satochiche_choices") ?? "", /Only when.*before and after.*not screenshots/);
 	const request: RequestId = receipt.request;
 	await server.host.root(
 		async (ctx) => {
