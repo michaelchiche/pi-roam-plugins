@@ -4,7 +4,7 @@ const MESSAGE_LIMIT = 1600;
 
 // A snapshot of the exchange as displayed, never the agent's internal context.
 // Stop at the selected answer even when it is far back in the conversation.
-export function recentContext(body: Element, selection: string, t: Translate): string {
+export function recentContext(body: Element, selection: string | undefined, t: Translate): string {
 	const transcript = body.closest("[data-transcript]");
 	const current = body.closest<HTMLElement>('[data-transcript-answer="final"]');
 	if (!transcript || !current) return "";
@@ -14,7 +14,12 @@ export function recentContext(body: Element, selection: string, t: Translate): s
 		),
 	);
 	const lines: string[] = [];
-	for (let i = rows.indexOf(current); i >= 0 && lines.length < 6; i--) {
+	// A whole reply already has its own chip. Count it once, without
+	// reading it again or treating an earlier repeat as the quoted reply.
+	const whole = selection === undefined;
+	const start = rows.indexOf(current) - (whole ? 1 : 0);
+	const limit = whole ? 5 : 6;
+	for (let i = start; i >= 0 && lines.length < limit; i--) {
 		const row = rows[i];
 		if (!row || row.closest("[data-transcript]") !== transcript) continue;
 		if (row.hasAttribute("data-transcript-answer")) {

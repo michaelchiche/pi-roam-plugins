@@ -27,8 +27,10 @@ import { messages } from "./messages.ts";
 import { archive, COMPLETION_TOOL } from "./plugin.ts";
 import { candidate } from "./policy.ts";
 
+import { slash } from "./slash.tsx";
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	slash(self);
 	toolCard(self, COMPLETION_TOOL, {
 		describe: () => ({ kind: "agent", verb: messages.message("report") }),
 		summary: (count, place) => ({ message: messages.message("reports", count, place), count }),

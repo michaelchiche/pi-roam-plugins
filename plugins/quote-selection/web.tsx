@@ -4,6 +4,7 @@ import { ChatBubbleIcon, ReplyIcon, useMessages } from "@earendil-works/pi-roam/
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ContinueActions } from "./continue.tsx";
 import { type Source, useDiscussion, useIncomingQuote } from "./discussion.tsx";
 import { messages } from "./messages.ts";
 import { quotePlugin } from "./plugin.ts";
@@ -23,7 +24,7 @@ function selected(anchor: HTMLTemplateElement, conversation: string) {
 	const range = selection.getRangeAt(0);
 	const node = range.commonAncestorContainer;
 	const parent = node instanceof Element ? node : node.parentElement;
-	const body = parent?.closest('[data-transcript-answer="final"] [data-transcript-markdown]');
+	const body = parent?.closest<HTMLElement>('[data-transcript-answer="final"] [data-transcript-markdown]');
 	const area = anchor.closest("[data-attach-drop]");
 	if (
 		!body ||
@@ -88,7 +89,7 @@ function Writer(source: Source) {
 		const current = anchor.current && selected(anchor.current, conversation);
 		if (!current) return;
 		if (another) {
-			prepare?.(current.text, current.body);
+			prepare?.(current.body, current.text);
 		} else {
 			const chip = quoteChip(current.text, t);
 			if (!chip || !actions.insert([chip, "\n"], { at: "end", startLine: true })) return;
@@ -135,6 +136,7 @@ function Writer(source: Source) {
 	return (
 		<>
 			<template ref={anchor} className={styles.marker} />
+			{prepare && <ContinueActions anchor={anchor} conversation={conversation} prepare={prepare} />}
 			{sheet}
 			{point &&
 				!sheet &&

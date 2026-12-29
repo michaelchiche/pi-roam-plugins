@@ -37,7 +37,7 @@ it(
 				workspace,
 				by,
 				script: [
-					"The fix is installed. Tests passed.",
+					"Déploiement terminé. Tu n’as rien à faire de ton côté.",
 					"Good to hear!",
 					"The shortcut is fixed.",
 					"Happy to help!",
@@ -141,7 +141,7 @@ it(
 
 		// Historical sign-off path, without a completion tool call.
 		await page.open(keyboard.path);
-		await send("Fix the menu", "Tests passed.");
+		await send("Fix the menu", "rien à faire de ton côté");
 		assert.equal(await b.evaluate(shown), false);
 		await send("C'est bon, merci !", "Good to hear!");
 		await b.wait(shown);
@@ -160,6 +160,7 @@ it(
 		const navigation = await session("Navigation", reporter);
 		await page.open(`${keyboard.path}&modal=pi.chrome.me/preferences`);
 		await b.click('[data-preference-choice="pi.chrome.language"]');
+		await b.settled('[data-pick-option="fr"]');
 		await b.click('[data-pick-option="fr"]');
 		await b.wait(
 			`document.querySelector('[data-preference-choice="pi.chrome.language"]')?.innerText.includes('français')`,

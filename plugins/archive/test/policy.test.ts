@@ -269,3 +269,38 @@ it("retains the person, main conversation, idle, queue and expiry gates on a rep
 			undefined,
 		);
 });
+
+it("understands a clean handoff in either path, including a prompt refresh after sign-off", () => {
+	const system = { kind: "pi.system", model: [{ role: "system" }] };
+	for (const text of [
+		"Déploiement terminé. Tu n’as rien à faire de ton côté.",
+		"Déploiement terminé. Il ne reste plus rien à faire.",
+		"Tout est vérifié. **Rien à faire** de ton côté.",
+		"Extension installée sans redémarrage. Aucune action requise.",
+		"Livré. Aucune tâche en attente. Aucun test en cours.",
+		"Tests réussis. Il n’y a plus rien à valider.",
+		"Installed. Nothing left to do. No pending tasks.",
+	]) {
+		assert.equal(closes(signOff, text, ok, false), true, text);
+		assert.ok(offer([assistant(text), input(signOff), system, assistant(ok)]), text);
+		assert.ok(offer([work, ...report, assistant(text)]), text);
+		assert.equal(offer([work, assistant(text)]), undefined, text);
+	}
+});
+it("does not erase outstanding steps next to a reassuring phrase, even with a completion report", () => {
+	for (const text of [
+		"Tu n’as rien à faire de ton côté. Une revue est en attente.",
+		"Il reste des tests à faire.",
+		"Il reste un dernier test.",
+		"Rien à faire de ton côté. Revue nécessaire.",
+		"Rien à faire de ton côté. Le déploiement est en cours.",
+		"Rien à faire pour toi, mais la PR est ouverte.",
+		"Rien à faire, ça ne fonctionne pas.",
+		"Plus rien à faire ?",
+		"Aucune tâche en attente. Il faut encore déployer.",
+		"Nothing left to do on your end. Review required.",
+	]) {
+		assert.equal(closes(signOff, text, ok, false), false, text);
+		assert.equal(offer([work, ...report, assistant(text)]), undefined, text);
+	}
+});

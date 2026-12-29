@@ -24,5 +24,9 @@
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 npm test"
 	},
-	"private": true
+	"private": true,
+	"description": "Quote a passage here or continue from a reply in a new private discussion with optional recent context.",
+	"keywords": [
+		"pi-roam-plugin"
+	]
 }

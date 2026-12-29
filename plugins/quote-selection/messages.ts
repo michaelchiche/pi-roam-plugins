@@ -4,6 +4,11 @@ export const messages = quotePlugin.messages({
 	en: {
 		quote: "Quote",
 		newDiscussion: "New discussion",
+		continueDiscussion: "Continue in a new discussion",
+		continueTitle: "Continue from this reply",
+		reply: "Assistant’s reply (context only):",
+		previous: "Earlier messages (context only):",
+		previousLimit: "Up to 5 earlier messages, 1,600 characters each",
 		destination: (place: string) => `Private · ${place}`,
 		include: "Include context",
 		contextLimit: "Up to 6 messages, including the quoted reply",
@@ -21,6 +26,11 @@ export const messages = quotePlugin.messages({
 	fr: {
 		quote: "Citer",
 		newDiscussion: "Nouvelle discussion",
+		continueDiscussion: "Continuer dans une nouvelle discussion",
+		continueTitle: "Repartir de cette réponse",
+		reply: "Réponse de l’assistant (contexte uniquement) :",
+		previous: "Messages précédents (contexte uniquement) :",
+		previousLimit: "Jusqu’à 5 messages précédents de 1 600 caractères chacun",
 		destination: (place: string) => `Privée · ${place}`,
 		include: "Inclure le contexte",
 		contextLimit: "Jusqu’à 6 messages, réponse citée comprise",
