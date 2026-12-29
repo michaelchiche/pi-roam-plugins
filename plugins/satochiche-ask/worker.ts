@@ -28,9 +28,9 @@ const READ = agentTool(Tools.name, "read");
 const ask = defineTool({
 	name: ASK,
 	description:
-		"Ask a person in this session to decide using one-click buttons or a custom answer in chat and Inbox. Write the question, context, labels, descriptions, alt text and recommendation in the person’s language. For non-empty options, give exactly one recommendation with your reason. Add a comparison instead of an image only if seeing the same example before and after clarifies a proposed change. Returns a receipt immediately, NOT the answer. The response arrives later as a status message in this conversation. On resolved, call " +
+		"Ask a person in this session to decide using selectable cards and explicit confirmation or a custom answer in chat and Inbox. Write the question, context, labels, descriptions, alt text and recommendation in the person’s language. For non-empty options, give exactly one recommendation with your reason. Add a comparison instead of an image only if seeing the same example before and after clarifies a proposed change. Returns a receipt immediately, NOT the answer. The response arrives later as a status message in this conversation. On resolved, call " +
 		READ +
-		"({request}) for the text. End your turn after asking without repeating the options in prose, unless you still have independent work. Answers are shared with the session; never ask for secrets.",
+		"({request}) for the structured reply. End your turn after asking without repeating the options in prose, unless you still have independent work. Answers are shared with the session; never ask for secrets.",
 	parameters: ChoiceInput,
 	structuredOutputSchema: SessionRequestReceipt,
 	execute: async (args, _api, context) => {
@@ -70,7 +70,7 @@ const ask = defineTool({
 const read = defineTool({
 	name: READ,
 	description:
-		"Read the person's reply to this session's satochiche.ask card by request id, only after its resolved status message. Returns {text, alternatives?}. If alternatives is true, the person requested new options, not a decision. Do not poll.",
+		"Read the person's reply to this session's satochiche.ask card by request id, only after its resolved status message. Returns {text, kind?, selected?, note?, alternatives?}. Prefer selected over parsing text; historical answers may have only text. If alternatives is true, the person requested new options, not a decision. Do not poll.",
 	parameters: ByRequest,
 	structuredOutputSchema: ChoiceAnswer,
 	replay: "safe",
@@ -84,11 +84,11 @@ const choices = section("satochiche_choices", ({ agent }) => {
 	const reply =
 		"On a resolved status for a satochiche.ask card, get the person's answer with tools." +
 		READ +
-		"({request}). Never poll. Respect any qualification in a chosen answer. If alternatives is true, no choice was made.";
+		"({request}). Never poll. Use selected for the exact labels and note for the qualification; never split text to infer a vote. Older replies may have text only. If alternatives is true, no choice was made.";
 	return has(ASK)
 		? "When a person needs to choose between 2+ options, use tools." +
 				ASK +
-				"({question, options:[{label, description?, recommendation?, image?:{src,alt}, comparison?}], multi?}) instead of Markdown lists. Always set recommendation on exactly one option, even for multi: a short sentence in the person’s language explaining why you prefer it for their goal. Do not mark the label itself. " +
+				"({question, options:[{label, description?, recommendation?, image?:{src,alt}, comparison?, questions?:[{question,answer}]}], multi?}) instead of Markdown lists. Always set recommendation on exactly one option, even for multi: a short sentence in the person’s language explaining why you prefer it for their goal. Do not mark the label itself. If a trade-off needs explanation, add one or two short, concrete questions with accurate answers to that option, in the person’s language. Omit them for obvious choices. With multi, a note alone is not a choice. " +
 				"Only when seeing the change helps decide, show the same example before and after within that option using comparison:{kind:'code'|'text'|'image',before,after} instead of image. For lint or formatting rules use short raw code strings, not screenshots. Use the actual starting point or clearly flag an illustrative example. Never invent a current state or compare unrelated alternatives as before/after. " +
 				"For visual choices, show each alternative with a preview (two for an image comparison): small inline PNG/JPEG/WebP data URL (from tools.read: 'data:' + file.mimeType + ';base64,' + file.data) and descriptive alt text. End your turn without repeating options unless independent work remains. " +
 				reply +
@@ -147,7 +147,7 @@ export default defineFacet((_host, self) => {
 	});
 	switchesTools(self, Tools, {
 		description:
-			"Decision cards: one-click choices with optional image previews, multiple selection and a custom reply.",
+			"Decision cards: explicit confirmation, multiple selection, image galleries, explanations and custom replies.",
 		names: SWITCHES,
 		seed: SEED,
 	});

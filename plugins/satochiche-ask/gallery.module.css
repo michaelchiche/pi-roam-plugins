@@ -1,38 +1,178 @@
 .caption {
+	min-inline-size: 0;
+	max-block-size: clamp(2.75rem, 25dvh, 18rem);
+	overflow: auto;
+	overscroll-behavior: contain;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+.caption h2 {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+.caption p {
+	display: flex;
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+.caption svg,
+.caption strong {
+	color: var(--semantic-color-text-information);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+.caption svg {
+	flex: none;
+	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
+}
+
+/* The bitmap itself grows. Auto margins centre a short axis without hiding the start of a long one. */
+.stage {
+	container-type: size;
+	display: flex;
+	flex: 1;
+	min-block-size: min(5rem, 25dvh);
+	overflow: auto;
+	overscroll-behavior: contain;
+	background: var(--semantic-color-background-media);
+	color: var(--semantic-color-text-on-media);
+	user-select: none;
+	touch-action: pan-y pinch-zoom;
+}
+.stage[data-zoomed="true"] {
+	touch-action: pan-x pan-y pinch-zoom;
+	cursor: grab;
+}
+.stage[data-zoomed="true"]:active {
+	cursor: grabbing;
+}
+.stage img {
+	flex: none;
+	margin: auto;
+	block-size: auto;
+	max-inline-size: none;
+}
+.stage output {
+	margin: auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	overflow-wrap: anywhere;
+}
+
+.controls,
+.controls nav,
+.strip,
+.zoom {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
-	flex: 1;
 }
-.caption strong {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.caption span {
-	white-space: nowrap;
+.controls {
+	flex: none;
+	justify-content: space-between;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
 	font: var(--semantic-typography-ui-secondary);
 	font-variant-numeric: tabular-nums;
-	color: var(--semantic-color-text-secondary);
 }
-.arrow {
+.controls nav {
+	max-inline-size: 100%;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+.controls button {
+	flex: none;
 	display: grid;
 	place-items: center;
-	min-inline-size: 2.75rem;
 }
-.stage {
-	flex: 1;
-	min-block-size: 0;
-	display: grid;
+.strip {
+	overflow-x: auto;
+	overscroll-behavior-inline: contain;
+	scrollbar-width: thin;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	scroll-padding-inline: var(--semantic-dimension-space-padding-x-small);
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.controls .strip button {
+	inline-size: 4.125rem;
+	block-size: 2.75rem;
 	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-	place-items: center;
-	overflow-wrap: anywhere;
-	touch-action: pan-y pinch-zoom;
-	user-select: none;
+	padding: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	outline-offset: var(--semantic-dimension-space-gap-xx-small);
 }
-.stage img {
+.strip img {
 	inline-size: 100%;
 	block-size: 100%;
-	object-fit: contain;
+	object-fit: cover;
+	border-radius: inherit;
+}
+.strip button:hover {
+	outline: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+}
+.strip button[aria-current="true"],
+.strip button:focus-visible {
+	outline: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-information);
+}
+.strip button:focus-visible {
+	outline-style: dashed;
+}
+.counter {
+	margin-inline: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}
+.zoom {
+	flex: none;
+}
+.zoom:only-child {
+	margin-inline: auto;
+}
+.zoom output {
+	min-inline-size: 3.25rem;
+	text-align: center;
+	white-space: nowrap;
+}
+
+/* On a phone the note uses the full width under the close button. Keep it reachable even for long labels. */
+@media (max-width: 41rem) and (height > 31rem) {
+	.caption {
+		max-block-size: none;
+		overflow: visible;
+	}
+	.caption h2 {
+		display: flex;
+		align-items: safe center;
+		min-block-size: 2.75rem;
+		max-block-size: 12dvh;
+		margin-inline-end: 3rem;
+		overflow: auto;
+	}
+	.caption p {
+		min-block-size: 2lh;
+		max-block-size: 16dvh;
+		overflow: auto;
+	}
+}
+@media (max-width: 41rem) {
+	.controls {
+		flex-direction: column;
+		gap: 0;
+		padding: var(--semantic-dimension-space-padding-x-small);
+	}
+	.controls .strip button {
+		inline-size: 3.75rem;
+	}
+}
+@media (max-height: 31rem) and (min-width: 35rem) {
+	.controls {
+		flex-direction: row;
+		padding-block: var(--semantic-dimension-space-gap-xx-small);
+	}
+	.zoom {
+		gap: var(--semantic-dimension-space-gap-xx-small);
+	}
 }

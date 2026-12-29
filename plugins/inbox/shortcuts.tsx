@@ -135,8 +135,8 @@ export function useInboxKeys({
 	useShortcut(keys.search, search);
 }
 
-// Do not guess general form actions (access grants, approvals, decline, etc.). For a
-// single one-click choice, move focus only: Return on the original button is the commit.
+// Target only known selectors. Keys select, never activate a submit button or a
+// legacy one-click option. Keep supporting the earlier multi-choice form.
 export function useChoiceKeys(detail: RefObject<HTMLElement | null>, view: RequestView | undefined) {
 	const input = view?.input;
 	const fields = input && typeof input === "object" && !Array.isArray(input) ? input : undefined;
@@ -156,11 +156,11 @@ export function useChoiceKeys(detail: RefObject<HTMLElement | null>, view: Reque
 			document.activeElement?.closest("[data-inbox-row]")
 		)
 			return;
-		const selector = !ask
-			? "[data-coding-answer][role=radio]"
-			: fields?.multi
+		const selector = ask
+			? fields?.multi
 				? "fieldset input[type=checkbox]"
-				: "fieldset button[type=button]:has(> span > strong)";
+				: "fieldset input[type=radio][data-ask-option]"
+			: "[data-coding-answer][role=radio]";
 		const controls = detail.current.querySelectorAll<HTMLElement>(selector);
 		const control = controls[index];
 		if (
@@ -171,7 +171,7 @@ export function useChoiceKeys(detail: RefObject<HTMLElement | null>, view: Reque
 		)
 			return;
 		control.focus();
-		if (control.matches("input[type=checkbox], [role=radio]")) control.click();
+		control.click();
 	}
 	useShortcut(keys.one, count > 0 ? () => choose(0) : undefined);
 	useShortcut(keys.two, count > 1 ? () => choose(1) : undefined);

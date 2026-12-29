@@ -3,6 +3,6 @@
 	"name": "satochiche.ask",
 	"version": "0.1.0",
 	"title": "Interactive choices",
-	"description": "Choose one or more options, compare images, see a recommendation, add context or ask for alternatives.",
+	"description": "Review images, explanations and differences, then confirm one or more choices, add context or request alternatives.",
 	"requires": ["pi.harness"]
 }

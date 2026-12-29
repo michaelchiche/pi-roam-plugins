@@ -1,35 +1,23 @@
 import type { Static } from "@earendil-works/pi-roam/v1";
-import type { RequestFormProps } from "@earendil-works/pi-roam/v1/web";
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { plugin, type RequestFormProps, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import styles from "./ask-form.module.css";
 import { Comparison } from "./comparison.tsx";
 import type { ChoiceAnswer, ChoiceInput } from "./contract.ts";
+import { Excerpt } from "./excerpt.tsx";
 import { Gallery } from "./gallery.tsx";
 import { messages } from "./messages.ts";
+import { askPlugin } from "./plugin.ts";
+import { compose, type Draft, initialDraft } from "./reply.ts";
 
 export type AskProps = RequestFormProps<Static<typeof ChoiceInput>, Static<typeof ChoiceAnswer>>;
-
-type Editor = { label?: string; note: string };
-
-// A request for alternatives replaces, rather than augments, any checked or typed answer.
-function compose(
-	t: ReturnType<typeof messages.in>,
-	editor: Editor | undefined,
-	selected: string[],
-	free: string,
-): Static<typeof ChoiceAnswer> {
-	if (!editor) return { text: [...selected, free.trim()].filter(Boolean).join("\n") };
-	const note = editor.note.trim();
-	if (editor.label) return { text: note ? t("qualified", editor.label, note) : "" };
-	return { text: [t("suggestReply"), note].filter(Boolean).join("\n"), alternatives: true };
-}
-
 type Option = AskProps["input"]["options"][number];
-type Example = NonNullable<Option["comparison"]>;
-type ImagePair = Extract<Example, { kind: "image" }>;
+type ImagePair = Extract<NonNullable<Option["comparison"]>, { kind: "image" }>;
 
-// Keep inspection separate from the one-click vote, including for keyboard users.
+// The SDK's draft follows one visit only. One non-stored slot per request follows
+// the signed-in page across visits and remounts, without writing notes to disk.
+const drafts = plugin(askPlugin.name).pageSlot<Draft | undefined>("drafts", { initial: undefined });
+
 function Preview({ image, action, open }: { image: NonNullable<Option["image"]>; action: string; open: () => void }) {
 	const { t } = useMessages(messages);
 	const [broken, setBroken] = useState(false);
@@ -41,64 +29,148 @@ function Preview({ image, action, open }: { image: NonNullable<Option["image"]>;
 			aria-haspopup="dialog"
 			aria-label={`${action}. ${image.alt}`}
 			title={action}
-			onClick={open}
+			onClick={(event) => {
+				event.currentTarget.focus({ preventScroll: true });
+				open();
+			}}
 		>
 			<img src={image.src} alt={image.alt} decoding="async" onError={() => setBroken(true)} />
-			<svg
-				aria-hidden="true"
-				viewBox="0 0 16 16"
-				width="16"
-				height="16"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.5"
-				strokeLinecap="round"
-			>
-				<circle cx="6.5" cy="6.5" r="5" />
-				<path d="M10.25 10.25 14.5 14.5M4.5 6.5h4M6.5 4.5v4" />
-			</svg>
 		</button>
 	);
 }
 
-// The two sides illustrate one choice. Neither side is itself an answer.
-function BeforeAfter({
-	label,
-	example,
-	compare,
-}: {
-	label: string;
-	example: Example;
-	compare: (pair: ImagePair) => void;
-}) {
-	const { t } = useMessages(messages);
+function Questions({ items }: { items: NonNullable<Option["questions"]> }) {
+	const [index, show] = useState<number>();
+	const id = useId();
 	return (
-		<div className={styles.pair}>
-			{(["before", "after"] as const).map((side) => (
-				<figure key={side}>
-					<figcaption>{t(side)}</figcaption>
-					{example.kind === "image" ? (
-						<Preview
-							key={example[side].src}
-							image={example[side]}
-							action={`${t("compareOption", label)}. ${t(side)}`}
-							open={() => compare(example)}
-						/>
-					) : example.kind === "code" ? (
-						<pre>
-							<code>{example[side]}</code>
-						</pre>
-					) : (
-						<p>{example[side]}</p>
-					)}
-				</figure>
-			))}
+		<div className={styles.explanation}>
+			<div className={styles.questions}>
+				{items.map(({ question, answer }, i) => (
+					<button
+						type="button"
+						key={`${question}\n${answer}`}
+						aria-expanded={index === i}
+						aria-controls={id}
+						onClick={() => show(index === i ? undefined : i)}
+					>
+						{question}
+						<svg
+							width="13"
+							height="13"
+							viewBox="0 0 16 16"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth="1.55"
+							aria-hidden="true"
+						>
+							<path d="m3 6 5 5 5-5" />
+						</svg>
+					</button>
+				))}
+			</div>
+			<p id={id} hidden={index === undefined} aria-live="polite">
+				{index !== undefined && items[index]?.answer}
+			</p>
 		</div>
 	);
 }
 
-// Roam supplies the question, context (why) and status above both forms.
+function Choice({
+	option,
+	group,
+	multi,
+	checked,
+	other,
+	pick,
+	preview,
+	compare,
+}: {
+	option: Option;
+	group: string;
+	multi: boolean;
+	checked: boolean;
+	other?: boolean;
+	pick: () => void;
+	preview: () => void;
+	compare: (pair: ImagePair) => void;
+}) {
+	const { t } = useMessages(messages);
+	const { label, description, recommendation, image, comparison, questions } = option;
+	const id = useId();
+	const details = [description && `${id}-desc`, recommendation && `${id}-why`].filter(Boolean).join(" ");
+	const grouped = !!(comparison || questions);
+	return (
+		<div className={styles.card} data-ask-card="" {...(grouped ? { role: "group", "aria-labelledby": id } : {})}>
+			<div className={image ? styles.illustrated : undefined}>
+				<label className={styles.pick}>
+					<input
+						type={multi ? "checkbox" : "radio"}
+						name={group}
+						value={label}
+						data-ask-option={other ? undefined : ""}
+						data-ask-other={other ? "" : undefined}
+						checked={checked}
+						aria-labelledby={id}
+						aria-describedby={details || undefined}
+						onChange={pick}
+					/>
+					<span>
+						<strong id={id}>{label}</strong>
+						{description && (
+							<span id={`${id}-desc`} className={styles.description}>
+								{description}
+							</span>
+						)}
+						{recommendation && (
+							<span id={`${id}-why`} className={styles.reason}>
+								<svg
+									aria-hidden="true"
+									width="16"
+									height="16"
+									viewBox="0 0 20 20"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth="1.6"
+									strokeLinecap="round"
+								>
+									<path d="M8 16h4m-3 2h2m-3-4c0-3-4-3-4-7a6 6 0 0 1 12 0c0 4-4 4-4 7Z" />
+								</svg>
+								<span>
+									<strong>{t("recommended")}</strong>
+									{t("separator")}
+									<span>{recommendation}</span>
+								</span>
+							</span>
+						)}
+					</span>
+				</label>
+				{image && <Preview image={image} action={t("preview", label)} open={preview} />}
+			</div>
+			{comparison &&
+				(comparison.kind === "image" ? (
+					<div className={styles.pair}>
+						{(["before", "after"] as const).map((side) => (
+							<figure key={side}>
+								<figcaption>{t(side)}</figcaption>
+								<Preview
+									image={comparison[side]}
+									action={`${t("compareOption", label)}. ${t(side)}`}
+									open={() => compare(comparison)}
+								/>
+							</figure>
+						))}
+					</div>
+				) : (
+					<Excerpt example={comparison} />
+				))}
+			{questions?.length ? <Questions items={questions} /> : null}
+		</div>
+	);
+}
+
+// Roam supplies the question, context and status above both forms.
 export function AskForm({
+	request,
 	input,
 	status,
 	canAnswer,
@@ -106,250 +178,317 @@ export function AskForm({
 	pending,
 	failed,
 	mine,
-	draft,
-	setDraft,
+	draft: previous,
 	answer,
 	decline,
 }: AskProps) {
 	const { t } = useMessages(messages);
-	const field = useId();
-	const [editor, setEditor] = useState<Editor>();
+	const id = useId();
+	const [saved, save] = usePageSlot(drafts, request);
+	const draft = saved ?? initialDraft(input, previous);
+	const update = (patch: Partial<Draft>) => save({ ...draft, ...patch });
 	const [viewer, setViewer] = useState<number | "compare" | ImagePair>();
-	const fieldRef = useRef<HTMLInputElement>(null);
-	const opener = useRef<HTMLButtonElement>(null);
-	const edit = (button: HTMLButtonElement, label?: string) => {
-		opener.current = button;
-		setEditor({ label, note: "" });
-	};
-	const editing = !!editor;
+	const field = useRef<HTMLTextAreaElement>(null);
+	const addNote = useRef<HTMLButtonElement>(null);
+	const suggest = useRef<HTMLButtonElement>(null);
+	const focus = useRef<"field" | "note" | "suggest" | null>(null);
+	const closed = !refreshing && (status !== "open" || !canAnswer);
 	useLayoutEffect(() => {
-		if (editing) fieldRef.current?.focus();
-		else {
-			opener.current?.focus();
-			opener.current = null;
+		if (closed && saved) save(undefined);
+	}, [closed, saved, save]);
+	useLayoutEffect(() => {
+		if (focus.current) {
+			const target = focus.current === "field" ? field : focus.current === "note" ? addNote : suggest;
+			target.current?.focus();
+			focus.current = null;
 		}
-	}, [editing]);
-	const cancel = () => setEditor(undefined);
-	const [chosen, setChosen] = useState<string[]>([]);
-	if (!refreshing && (status !== "open" || !canAnswer))
+	});
+	if (closed)
 		return mine ? (
 			<p className={styles.answer}>
 				{t("reply")} <strong>{mine.text}</strong>
 			</p>
 		) : null;
-
 	const busy = refreshing || pending || !canAnswer;
-	const options = input.options;
-	const images = options.flatMap(({ label, image }) => (image ? [{ label, ...image }] : []));
+	const { options } = input;
+	const images = options.flatMap(({ label, image, description, recommendation }) =>
+		image ? [{ label, ...image, description, recommendation }] : [],
+	);
 	const illustrated = images.length > 0 || options.some(({ comparison }) => comparison?.kind === "image");
-	const hasExamples = illustrated || options.some(({ comparison }) => comparison);
-	const multi = input.multi && options.length > 0;
-	const free = draft?.text ?? "";
-	const selected = multi
-		? options.filter((option) => chosen.includes(option.label)).map((option) => option.label)
-		: [];
-	const reply = compose(t, editor, selected, free);
-	const placeholder = editor
-		? editor.label
-			? t("notePlaceholder")
-			: t("reason")
-		: selected.length
-			? t("addNotePlaceholder")
-			: options.length
-				? t("otherPlaceholder")
-				: t("replyPlaceholder");
-
+	const multi = !!input.multi && options.length > 0;
+	const { selected, custom, notes, free, alternatives, editing, review } = draft;
+	const first = selected[0];
+	const current = options.findIndex((option) => option.label === first);
+	const value = alternatives ? draft.reason : multi || custom ? free : (notes[current] ?? "");
+	const showEditor = alternatives || multi || custom || editing || !!value;
+	const reply = compose(t, draft, value, multi);
+	const needsChoice = !alternatives && !custom && !selected.length;
+	const pick = (label: string) => {
+		const next = multi
+			? options
+					.map((option) => option.label)
+					.filter((item) => (item === label ? !selected.includes(item) : selected.includes(item)))
+			: [label];
+		update({ selected: next, custom: false, editing: false });
+	};
+	const cancel = () => {
+		focus.current = "suggest";
+		update({ alternatives: false });
+	};
 	return (
 		<>
 			<form
 				className={styles.form}
-				aria-busy={pending}
+				aria-busy={busy}
 				onSubmit={(event) => {
 					event.preventDefault();
-					if (!busy && reply.text) void answer(reply);
+					if (!busy && reply) void answer(reply);
+				}}
+				onKeyDown={(event) => {
+					if (busy || event.nativeEvent.isComposing) return;
+					if (event.key === "Escape" && (alternatives || (editing && !value))) {
+						event.stopPropagation();
+						event.preventDefault();
+						if (alternatives) cancel();
+						else {
+							focus.current = "note";
+							update({ editing: false });
+						}
+					} else if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+						// A radio is a selection, never an implicit form submit.
+						event.preventDefault();
+					}
 				}}
 			>
 				{options.length > 0 && (
-					<fieldset className={styles.options} disabled={busy} hidden={refreshing}>
-						<legend>
-							{illustrated ? (multi ? t("multiImages") : t("singleImages")) : multi ? t("multi") : t("single")}
-						</legend>
-						<div className={hasExamples ? styles.gallery : undefined}>
-							{options.map(({ label, description, image, comparison, recommendation }) => {
-								const words = (
-									<span className={styles.words} key={label}>
-										<strong className={styles.title}>
-											{label}
-											{recommendation && <span className={styles.badge}>{t("recommended")}</span>}
-										</strong>
-										{description && <span>{description}</span>}
-										{recommendation && <span>{recommendation}</span>}
-									</span>
-								);
-								const control = multi ? (
-									<label className={styles.option} key={label}>
-										<input
-											type="checkbox"
-											disabled={editing}
-											checked={chosen.includes(label)}
-											onChange={(event) => {
-												const checked = event.currentTarget.checked;
-												setChosen((current) =>
-													checked ? [...current, label] : current.filter((item) => item !== label),
-												);
-											}}
-										/>
-										{words}
-									</label>
-								) : (
-									<div className={styles.single} key={label}>
-										<button
-											className={styles.option}
-											type="button"
-											disabled={busy || editing}
-											onClick={() => {
-												if (!busy && !editing) void answer({ text: label });
-											}}
-										>
-											{words}
-										</button>
-										<button
-											type="button"
-											className={styles.comment}
-											title={t("addNote")}
-											aria-label={t("noteAction", label)}
-											aria-expanded={editor?.label === label}
-											disabled={busy || (editing && editor.label !== label)}
-											onClick={(event) => (editor ? cancel() : edit(event.currentTarget, label))}
-										>
-											<svg
-												aria-hidden="true"
-												viewBox="0 0 20 20"
-												width="19"
-												height="19"
-												stroke="currentColor"
-												strokeWidth="1.6"
-												strokeLinejoin="round"
-												strokeLinecap="round"
-												fill="none"
-											>
-												<path d="M5 3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H9l-5 3v-3a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3Z M7 9h6M10 6v6" />
-											</svg>
-											<span>{t("shortNote")}</span>
-										</button>
-									</div>
-								);
-								if (comparison) {
-									return (
-										<fieldset className={styles.change} key={label} aria-label={label}>
-											{control}
-											<BeforeAfter label={label} example={comparison} compare={setViewer} />
-										</fieldset>
-									);
-								}
-								return image ? (
-									<div className={styles.illustrated} key={label}>
-										<Preview
-											image={image}
-											action={t("preview", label)}
-											key={image.src}
-											open={() => setViewer(images.findIndex((item) => item.label === label))}
-										/>
-										{control}
-									</div>
-								) : (
-									control
-								);
-							})}
+					<fieldset
+						className={styles.options}
+						disabled={busy || alternatives}
+						hidden={refreshing}
+						aria-labelledby={`${id}-hint`}
+					>
+						<div className={styles.hint}>
+							<span id={`${id}-hint`}>
+								{illustrated
+									? multi
+										? t("multiImages")
+										: t("singleImages")
+									: multi
+										? t("multi")
+										: t("single")}
+							</span>
+							{images.length >= 2 && (
+								<button
+									type="button"
+									className={styles.link}
+									aria-haspopup="dialog"
+									onClick={(event) => {
+										event.currentTarget.focus({ preventScroll: true });
+										setViewer("compare");
+									}}
+								>
+									{t("compare")}
+								</button>
+							)}
 						</div>
-						{images.length >= 2 && (
-							<button
-								className={styles.compare}
-								type="button"
-								aria-haspopup="dialog"
-								onClick={() => setViewer("compare")}
-							>
-								{t("compare")}
-							</button>
-						)}
+						<div className={styles.list} data-ask-list="">
+							{options.map((option) => (
+								<Choice
+									option={option}
+									key={option.label}
+									multi={multi}
+									group={id}
+									checked={selected.includes(option.label)}
+									pick={() => pick(option.label)}
+									preview={() => setViewer(images.findIndex((item) => item.label === option.label))}
+									compare={setViewer}
+								/>
+							))}
+							{!multi && (
+								<Choice
+									option={{ label: t("other") }}
+									other
+									group={id}
+									checked={custom}
+									multi={false}
+									pick={() => update({ custom: true, selected: [], editing: false })}
+									preview={() => {}}
+									compare={setViewer}
+								/>
+							)}
+						</div>
 					</fieldset>
 				)}
-				{editor && !refreshing && (
-					<div className={styles.actions}>
-						<label htmlFor={field}>
-							{editor.label ? (
-								<>
-									{t("noteFor")} <strong>{editor.label}</strong>
-								</>
-							) : (
-								t("alternativesTitle")
+				{showEditor && (
+					<div className={styles.editor}>
+						<div className={styles.row}>
+							<label htmlFor={`${id}-field`}>
+								{alternatives
+									? t("alternativesTitle")
+									: custom
+										? options.length
+											? t("other")
+											: t("yourReply")
+										: t("optionalNote")}
+							</label>
+							{alternatives && (
+								<button type="button" className={styles.quiet} disabled={busy} onClick={cancel}>
+									{t("cancel")}
+								</button>
 							)}
-						</label>
-						<button className={styles.decline} type="button" disabled={busy} onClick={cancel}>
-							{t("cancel")}
-						</button>
+						</div>
+						{alternatives && <p>{t("alternativesHelp")}</p>}
+						<textarea
+							ref={field}
+							id={`${id}-field`}
+							className={styles.free}
+							rows={1}
+							maxLength={4000}
+							value={value}
+							disabled={pending}
+							readOnly={refreshing}
+							placeholder={alternatives ? t("reason") : custom ? t("replyPlaceholder") : t("addNotePlaceholder")}
+							onKeyDown={(event) => {
+								if (
+									!event.nativeEvent.isComposing &&
+									event.key === "Enter" &&
+									(event.ctrlKey || event.metaKey)
+								) {
+									event.preventDefault();
+									event.stopPropagation();
+									event.currentTarget.form?.requestSubmit();
+								}
+							}}
+							onChange={(event) => {
+								const text = event.currentTarget.value;
+								update(
+									alternatives
+										? { reason: text }
+										: multi || custom
+											? { free: text }
+											: { notes: { ...notes, [current]: text }, editing: true },
+								);
+							}}
+						/>
 					</div>
 				)}
-				<div className={styles.row}>
-					{(!editor || refreshing) && (
-						<label className={styles.sr} htmlFor={field}>
-							{selected.length ? t("addNote") : options.length ? t("other") : t("yourReply")}
-						</label>
-					)}
-					<input
-						className={styles.free}
-						id={field}
-						type="text"
-						maxLength={4000}
-						ref={fieldRef}
-						value={editor?.note ?? free}
-						placeholder={placeholder}
-						onKeyDown={(event) => {
-							if (editor && !busy && event.key === "Escape") {
-								event.preventDefault();
-								event.stopPropagation();
-								cancel();
-							}
-						}}
-						disabled={pending}
-						readOnly={refreshing}
-						onChange={(event) =>
-							editor
-								? setEditor({ ...editor, note: event.currentTarget.value })
-								: setDraft({ text: event.currentTarget.value })
-						}
-					/>
-					<button className={styles.submit} type="submit" disabled={busy || !reply.text}>
-						{pending ? t("sending") : editor && !editor.label ? t("request") : multi ? t("confirm") : t("send")}
+				{multi && needsChoice && (
+					<p id={`${id}-required`} className={styles.instruction}>
+						{t("required")}
+					</p>
+				)}
+				<div className={styles.summary}>
+					{!alternatives &&
+						(multi ? (
+							<button
+								type="button"
+								className={styles.link}
+								disabled={busy}
+								aria-expanded={review}
+								aria-controls={`${id}-review`}
+								data-ask-review=""
+								onClick={() => update({ review: !review })}
+							>
+								{review ? t("hideReview") : t("showReview")}
+							</button>
+						) : (
+							options.length > 0 && (
+								<>
+									<span className={styles.selection} id={`${id}-required`} aria-live="polite">
+										{custom ? t("custom") : first ? <strong>{first}</strong> : t("none")}
+									</span>
+									{first && !showEditor && (
+										<button
+											ref={addNote}
+											type="button"
+											data-ask-note=""
+											className={styles.link}
+											disabled={busy}
+											aria-label={t("noteAction", first)}
+											onClick={() => {
+												focus.current = "field";
+												update({ editing: true });
+											}}
+										>
+											<svg
+												width="16"
+												height="16"
+												viewBox="0 0 20 20"
+												stroke="currentColor"
+												fill="none"
+												strokeWidth="1.6"
+												aria-hidden="true"
+											>
+												<path d="m3 13 10-10 4 4L7 17l-5 1Z M11 5l4 4" />
+											</svg>
+											{t("shortNote")}
+										</button>
+									)}
+								</>
+							)
+						))}
+					<button
+						className={styles.submit}
+						type="submit"
+						disabled={busy || !reply}
+						aria-describedby={needsChoice ? `${id}-required` : undefined}
+					>
+						{pending
+							? t("sending")
+							: alternatives
+								? t("request")
+								: !options.length
+									? t("send")
+									: multi && selected.length
+										? `${t("confirm")} · ${t("count", selected.length)}`
+										: t("confirm")}
 					</button>
 				</div>
+				{multi && !alternatives && (
+					<dl className={styles.review} id={`${id}-review`} hidden={!review} aria-live="polite">
+						<dt>{t("selection")}</dt>
+						<dd>{selected.join(" · ") || t("none")}</dd>
+						{value.trim() && (
+							<>
+								<dt>{selected.length ? t("precision") : t("draftNote")}</dt>
+								<dd>{value.trim()}</dd>
+							</>
+						)}
+					</dl>
+				)}
 				{failed && !refreshing && (
 					<p className={styles.error} role="alert">
 						{t("failed")}
 					</p>
 				)}
-				<div className={styles.actions} hidden={editing}>
-					{options.length > 0 && !refreshing && (
+				{!alternatives && (
+					<div className={styles.row}>
+						{options.length > 0 && !refreshing && (
+							<button
+								ref={suggest}
+								type="button"
+								className={styles.link}
+								disabled={busy}
+								onClick={() => {
+									focus.current = "field";
+									update({ alternatives: true });
+								}}
+							>
+								{t("suggest")}
+							</button>
+						)}
 						<button
-							className={styles.retry}
 							type="button"
+							className={styles.quiet}
 							disabled={busy}
-							onClick={(event) => edit(event.currentTarget)}
+							onClick={() => {
+								if (!busy) void decline();
+							}}
 						>
-							{t("suggest")}
+							{t("decline")}
 						</button>
-					)}
-					<button
-						type="button"
-						className={styles.decline}
-						disabled={busy}
-						onClick={() => {
-							if (!busy) void decline();
-						}}
-					>
-						{t("decline")}
-					</button>
-				</div>
+					</div>
+				)}
 			</form>
 			{!busy && typeof viewer === "number" && images[viewer] && (
 				<Gallery images={images} index={viewer} navigate={setViewer} dismiss={() => setViewer(undefined)} />

@@ -1,0 +1,170 @@
+.excerpt {
+	min-inline-size: 0;
+	inline-size: 100%;
+	color: var(--semantic-color-text-primary);
+}
+
+.modes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	border-block: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-edge);
+	background: color-mix(in srgb, var(--semantic-color-background-fill-secondary) 55%, transparent);
+}
+
+.excerpt .modes button {
+	min-inline-size: 0;
+	min-block-size: 1.875rem;
+	border: var(--semantic-dimension-border-width-small) solid transparent;
+	border-radius: var(--semantic-dimension-radius-medium);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.8125rem;
+	font-weight: var(--semantic-font-weight-ui-selected);
+	overflow-wrap: anywhere;
+}
+
+.modes button[aria-pressed="true"] {
+	border-color: var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+}
+
+.modes button:enabled:hover {
+	color: var(--semantic-color-text-information);
+}
+
+.modes button:enabled:active {
+	background: var(--semantic-color-background-fill-secondary-information-active);
+}
+
+@media (pointer: coarse) {
+	.excerpt .modes button {
+		min-block-size: 2.75rem;
+	}
+}
+
+.body {
+	max-block-size: min(60vh, 24rem);
+	overflow: auto;
+}
+
+.body:focus-visible {
+	outline: 2px solid var(--semantic-color-border-information);
+	outline-offset: -2px;
+}
+
+.body figure,
+.body pre,
+.body p {
+	margin: 0;
+}
+
+.body figure {
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+}
+
+.body figure + figure {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-edge);
+}
+
+.body figcaption {
+	margin-block-end: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.body code,
+.body p {
+	display: block;
+	tab-size: 2;
+	white-space: break-spaces;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.body code {
+	font: var(--semantic-typography-code-secondary);
+	line-height: 1.65;
+}
+
+.diff {
+	padding-block: var(--semantic-dimension-space-padding-medium);
+}
+
+.line {
+	position: relative;
+	text-decoration: none;
+	display: grid;
+	grid-template-columns: 1.5rem minmax(0, 1fr);
+	min-block-size: 1lh;
+	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
+}
+
+.sr,
+.line::before {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.sr {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.line::before {
+	content: "";
+	text-align: center;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.diff del {
+	--highlight: var(--semantic-color-border-negative);
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.diff del::before {
+	content: "−" / "";
+}
+
+.diff ins {
+	--highlight: var(--semantic-color-border-positive);
+	background: var(--semantic-color-background-fill-secondary-positive);
+	color: var(--semantic-color-text-on-secondary-fill-positive);
+}
+
+.diff ins::before {
+	content: "+" / "";
+}
+
+.line mark {
+	color: color-mix(in srgb, currentColor 80%, var(--semantic-color-text-primary));
+	background: color-mix(in srgb, var(--highlight) 22%, transparent);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+@container (max-width: 380px) {
+	.body code {
+		font-size: 0.8125rem;
+	}
+
+	code .line {
+		grid-template-columns: 1.125rem minmax(0, 1fr);
+	}
+}
+
+@media (forced-colors: active) {
+	.modes button[aria-pressed="true"],
+	.line mark {
+		text-decoration: underline;
+	}
+}

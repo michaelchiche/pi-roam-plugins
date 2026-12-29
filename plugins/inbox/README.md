@@ -32,7 +32,7 @@ Select the keyboard icon next to Search to see your current bindings. **Customiz
 | `/` | `/` | Open search and focus the field. |
 | `1`, `2`, `3` | `1`, `2`, `3` | Focus or select one of the first three choices without sending a reply. |
 
-For `satochiche.ask` cards, a number focuses a single-choice button (press **Enter** to send) or toggles a checkbox (select **Confirm** to submit). For Pi questions, it selects a radio button. Use the form to submit. Number shortcuts do nothing on access requests, approvals, reports or unknown forms.
+For `satochiche.ask` cards, a number selects a radio button or toggles a checkbox. Only **Confirm** sends your choices. For Pi questions, it selects a radio button. Use the form to submit. Number shortcuts do nothing on access requests, approvals, reports or unknown forms.
 
 Typing in a field, including a note or search, won’t trigger Inbox shortcuts. A nonempty draft blocks both sidebar shortcuts. If the empty composer intercepts them, focus the sidebar first. On French AZERTY keyboards, shifted digits and **Shift** + the physical `Period` key for `/` also work. Narrow screens retain Coding’s native drawer.
 

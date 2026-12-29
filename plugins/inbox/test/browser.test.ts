@@ -245,14 +245,29 @@ it("Personal inbox: three decisions, two reports, replies, history and mobile", 
 		await exists(`${detail(data.next)} textarea`);
 		await press(b, "k");
 		await exists(`${detail(data.first)} form`);
+		await press(b, "1");
+		await b.wait(`document.activeElement?.checked && document.activeElement?.value === "Staging"`);
 		await b.click(`${detail(data.first)} button[aria-label^="Add a note to"]`);
-		await b.wait(`document.activeElement?.type==='text'`);
+		await b.wait(`document.activeElement?.type==='textarea'`);
 		for (const key of "123jk/") await press(b, key);
 		assert.equal(await b.evaluate("document.activeElement?.value"), "123jk/");
+		await b.evaluate(`document.activeElement.select()`);
+		await b.call("Input.dispatchKeyEvent", {
+			type: "keyDown",
+			key: "Backspace",
+			code: "Backspace",
+			windowsVirtualKeyCode: 8,
+		});
+		await b.call("Input.dispatchKeyEvent", {
+			type: "keyUp",
+			key: "Backspace",
+			code: "Backspace",
+			windowsVirtualKeyCode: 8,
+		});
 		await b.escape();
 		await b.wait(`document.activeElement?.getAttribute('aria-label')?.startsWith('Add a note to')`);
 		await press(b, "2", SHIFT);
-		assert.match(await b.evaluate<string>(`document.activeElement?.innerText`), /Development/);
+		assert.match(await b.evaluate<string>(`document.activeElement?.value`), /Development/);
 		assert.equal(await count(), 5);
 		await b.escape();
 		await b.wait(
@@ -324,9 +339,11 @@ it("Personal inbox: three decisions, two reports, replies, history and mobile", 
 		await b.click('[data-inbox-detail] button[aria-label="Previous message"]');
 		await exists(`${detail(data.first)} form`);
 		await press(b, "1");
-		assert.match(await b.evaluate<string>(`document.activeElement?.innerText`), /Staging/);
+		assert.match(await b.evaluate<string>(`document.activeElement?.value`), /Staging/);
 		assert.equal(await count(), 5);
 		await b.enter();
+		assert.equal(await count(), 5);
+		await b.click(`${detail(data.first)} button[type=submit]`);
 		await exists(`${detail(data.next)} textarea`);
 		await exists('[data-satochiche-inbox-count="2"]');
 		await b.type(`${detail(data.next)} textarea`, "Stable build");
@@ -408,22 +425,22 @@ it("An authorized session, a new request while typing and a keyboard reply", { s
 			await b.click("[data-satochiche-inbox-open]");
 			const form = `[data-inbox-detail="${first.request}"]`;
 			await b.wait(`document.querySelector('${form} a[href*="${harness.session}"]')`);
-			await b.type(`${form} form input[type=text]`, "Mobile edition");
+			await b.type(`${form} form textarea`, "Mobile edition");
 			const next = await question("Which app version should we check?");
 			await b.wait(
 				`document.querySelector('[data-satochiche-inbox-count="2"]') && document.querySelectorAll('[data-inbox-row]').length===2 && document.querySelector('${form} button[type=submit]:enabled')`,
 			);
 			assert.equal(await b.evaluate(`document.activeElement?.value`), "Mobile edition");
-			await b.enter();
+			await press(b, "Enter", 2, false, "Enter");
 			await b.wait(
 				`document.querySelector('[data-inbox-detail="${next.request}"] form') && document.querySelector('[data-satochiche-inbox-count="1"]')`,
 			);
 			assert.deepEqual(
 				await run(`return await tools.satochiche__ask__tools__read({request:${JSON.stringify(first.request)}})`),
-				{ text: "Mobile edition" },
+				{ kind: "custom", text: "Mobile edition" },
 			);
-			await b.type("[data-inbox-detail] form input[type=text]", "8.4.0");
-			await b.enter();
+			await b.type("[data-inbox-detail] form textarea", "8.4.0");
+			await b.click("[data-inbox-detail] button[type=submit]");
 			await b.wait(`document.querySelector('[data-satochiche-inbox]').innerText.includes('You’re all caught up.')`);
 			assert.deepEqual(b.errors, []);
 		} finally {
@@ -586,12 +603,12 @@ it(
 			assert.equal((await checked()).length, 2);
 			await press(b, "1");
 			assert.deepEqual(await checked(), ["Mobile"]);
-			await b.click(`${form} input[type=text]`);
+			await b.click(`${form} textarea`);
 			for (const key of "123jk/") await press(b, key);
 			assert.equal(await b.evaluate("document.activeElement?.value"), "123jk/");
 			assert.deepEqual(await checked(), ["Mobile"]);
 			assert.equal(await pending(), 2);
-			await b.enter();
+			await b.click(`${form} button[type=submit]`);
 			await b.wait(`document.querySelector('[data-inbox-detail="${radio}"] [data-coding-answer]')`);
 			await press(b, "3");
 			await b.wait(`document.querySelector('[data-coding-answer="Alpha"][aria-checked=true]')`);
