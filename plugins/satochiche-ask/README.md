@@ -84,7 +84,7 @@ Both tools require Code Mode and are enabled by default in Global. The nearest *
 
 The plugin checks access on each call, even in a running script. Disabling a tool doesn’t cancel an existing card. The first reply or decline by an eligible person (Editor or above) closes it. Agents with `read` in the originating session can read replies. Never ask for secrets. Pi Roam’s built-in question settings are independent.
 
-On Pi Roam 1.10.0, run `npm run check`, `npm test` and `npm run test:page`. For browser coverage, set `PI_ROAM_BROWSER_TESTS=1`, `CHROMIUM_BIN` to a Chromium executable and `PI_ROAM_SHOTS` to a screenshot directory before running `npm test`. The test draws its own sample covers locally.
+On Pi Roam 1.12.0, run `npm run check`, `npm test` and `npm run test:page`. For browser coverage, set `PI_ROAM_BROWSER_TESTS=1`, `CHROMIUM_BIN` to a Chromium executable and `PI_ROAM_SHOTS` to a screenshot directory before running `npm test`. The test draws its own sample covers locally.
 
 ---
 
@@ -185,4 +185,4 @@ Le plugin vérifie `ask` et `read` à chaque appel concerné, y compris dans un 
 
 ### Vérification
 
-Sur Pi Roam 1.10.0 avec ses dépendances installées : `npm run format`, `npm run check`, `npm test`, `npm run test:page`.
+Sur Pi Roam 1.12.0 avec ses dépendances installées : `npm run format`, `npm run check`, `npm test`, `npm run test:page`.
