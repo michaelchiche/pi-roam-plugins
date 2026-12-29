@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { join } from "node:path";
 
 const sdk = "node_modules/@earendil-works/pi-roam";
-if (JSON.parse(readFileSync(join(sdk, "package.json"), "utf8")).version !== "1.10.0")
+if (JSON.parse(readFileSync(join(sdk, "package.json"), "utf8")).version !== "1.12.0")
 	throw new Error("Review picker.patch for this Pi Roam version first");
 // Do not expose an incomplete SDK copy to the loader when a file is missing or the patch no longer applies.
 const next = mkdtempSync(".picker-");
@@ -17,6 +17,7 @@ try {
 		"search.ts",
 		"model-offer.ts",
 		"return-focus.ts",
+		"thinking-levels.ts",
 		"web-plugin.ts",
 	]) {
 		const source = readFileSync(join(sdk, "plugins/providers", name), "utf8");

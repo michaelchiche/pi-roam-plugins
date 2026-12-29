@@ -27,7 +27,7 @@ Pour retrouver toutes les fonctions, mettre à jour le socle existant puis insta
 
 ## Installation locale
 
-Depuis la racine du catalogue, avec Node ≥ 26.15.1 et le SDK de Pi Roam 1.10.0. Retirer de la boucle les plugins facultatifs non souhaités. Garder les dossiers frères dans le catalogue : `--install-links` installe une copie du contrat public du socle, pas un lien symbolique vers un autre plugin. Après une évolution du contrat, renouveler cette copie pour chaque consommateur.
+Depuis la racine du catalogue, avec Node ≥ 26.15.1 et le SDK de Pi Roam 1.12.0. Retirer de la boucle les plugins facultatifs non souhaités. Garder les dossiers frères dans le catalogue : `--install-links` installe une copie du contrat public du socle, pas un lien symbolique vers un autre plugin. Après une évolution du contrat, renouveler cette copie pour chaque consommateur.
 
 ```sh
 for p in visualizations d2 flint annotations; do

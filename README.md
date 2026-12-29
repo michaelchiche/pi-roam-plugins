@@ -8,7 +8,7 @@ Plugin controls follow Pi Roam’s language, with English as the fallback and Fr
 
 ## Install one plugin
 
-Use **Pi Roam 1.10.0** and a checkout on the machine that runs Pi. Review the plugin before installing it: plugins can run code on that machine. Start with **Quote**, which needs no additional runtime packages:
+Use **Pi Roam 1.12.0** and a checkout on the machine that runs Pi. Review the plugin before installing it: plugins can run code on that machine. Start with **Quote**, which needs no additional runtime packages:
 
 ```sh
 git clone https://github.com/michaelchiche/pi-roam-plugins.git

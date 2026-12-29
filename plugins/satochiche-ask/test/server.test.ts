@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -159,13 +158,15 @@ it("allows bounded inline previews only", () => {
 	assert.throws(() => withPreview(preview.src, "  "));
 });
 
-// The installed SDK's built-in plugins live under ROOT/node_modules; Roam forbids nested plugin roots.
+// Keep the isolated plugin out of the SDK's built-ins and away from its install root in the OS temp directory.
 let folder: string;
 before(async () => {
-	folder = await mkdtemp(join(tmpdir(), "satochiche-ask-"));
+	folder = await mkdtemp(join(ROOT, "node_modules", "satochiche-ask-test-"));
 	for (const file of await readdir(ROOT, { withFileTypes: true }))
 		if (file.isFile()) await copyFile(join(ROOT, file.name), join(folder, file.name));
-	await symlink(join(ROOT, "node_modules"), join(folder, "node_modules"), "dir");
+	const scope = join(folder, "node_modules", "@earendil-works");
+	await mkdir(scope, { recursive: true });
+	await symlink(join(ROOT, "node_modules", "@earendil-works", "pi-roam"), join(scope, "pi-roam"), "dir");
 });
 after(async () => {
 	if (folder) await rm(folder, { recursive: true, force: true });

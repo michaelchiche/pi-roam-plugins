@@ -16,4 +16,4 @@ Optional Pi web tokens: `satochiche.followup.list` takes `surface: "home" | "inb
 
 ## Development
 
-Node 26.15.1+ and Pi Roam SDK 1.10.0. Install development dependencies as described in the catalog. Run `npm run check`, `npm test` and `CHROMIUM_BIN=/path/to/chrome npm run test:browser`. The optional browser integration test needs the Home and Inbox folders in this checkout. It uses a temporary Pi with synthetic data.
+Node 26.15.1+ and Pi Roam SDK 1.12.0. Install development dependencies as described in the catalog. Run `npm run check`, `npm test` and `CHROMIUM_BIN=/path/to/chrome npm run test:browser`. The optional browser integration test needs the Home and Inbox folders in this checkout. It uses a temporary Pi with synthetic data.

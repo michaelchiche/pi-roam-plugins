@@ -1,50 +1,23 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type RequestId } from "@earendil-works/pi-roam/v1";
+import type { RequestId } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
 import { AskForm, type AskProps } from "../ask-form.tsx";
-import web from "../web.tsx";
 
-let page: PageStandIns;
+let page: ComponentPage;
 let replies: Parameters<AskProps["answer"]>[0][];
 const input = {
 	question: "Which format?",
 	options: [{ label: "Note", description: "One page" }, { label: "Slides" }],
 };
-let restoreDialog: () => void;
 beforeEach(async () => {
 	replies = [];
-	page = await pageStandIns(
-		{
-			builtIns: ["things", "transcript", "mentions", "preferences"],
-			facets: [{ name: "satochiche.ask", facet: web }],
-		},
-		context,
-	);
-	// jsdom lacks the modal dialog methods. Native focus and geometry are checked in Chromium.
-	const prototype = Object.getPrototypeOf(document.createElement("dialog"));
-	const original = Object.getOwnPropertyDescriptors(prototype);
-	prototype.showModal = function (this: HTMLDialogElement) {
-		this.open = true;
-	};
-	prototype.close = function (this: HTMLDialogElement) {
-		if (this.open) {
-			this.open = false;
-			queueMicrotask(() => this.dispatchEvent(new Event("close")));
-		}
-	};
-	restoreDialog = () => {
-		delete prototype.showModal;
-		delete prototype.close;
-		Object.defineProperties(prototype, original);
-	};
+	page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 });
-afterEach(async () => {
-	restoreDialog();
-	await page.close(context);
+afterEach(() => {
 	assert.deepEqual(page.errors, []);
 });
 function render({ draft: initial, ...props }: Partial<AskProps> = {}) {
@@ -126,10 +99,11 @@ it("opens a custom reply only on request, preserves line breaks and rejects blan
 	const other = await page.screen.findByRole("radio", { name: "Another option" });
 	assert.ok(other.matches("input[data-ask-other]"));
 	assert.ok(!page.screen.queryByRole("textbox"));
-	await page.user.click(other);
+	await page.user.click(other.closest("label")!);
 	const field = editor();
-	await page.user.type(field, "   {Enter}{Control>}{Enter}{/Control}");
-	assert.ok(submit().disabled);
+	await page.user.type(field, "   ");
+	await page.user.keyboard("{Enter}{Control>}{Enter}{/Control}");
+	await waitFor(() => assert.ok(submit().disabled));
 	await page.user.keyboard("Audio{Enter}and captions  ");
 	assert.equal(field.value.trim(), "Audio\nand captions");
 	assert.deepEqual(replies, []);
@@ -151,12 +125,14 @@ it("keeps multi text as a draft until a box is checked, even on a keyboard submi
 	render({ input: { ...input, multi: true } });
 	await page.screen.findByRole("textbox");
 	assert.ok(!page.screen.queryByRole("radio"));
-	await page.user.type(editor(), "Audio{Meta>}{Enter}{/Meta}");
+	await page.user.type(editor(), "Audio");
+	await page.user.keyboard("{Meta>}{Enter}{/Meta}");
 	assert.ok(submit().disabled);
 	const box = await pick("Slides", "checkbox");
 	assert.ok(box.checked && !submit("Confirm · 1 choice").disabled);
-	await page.user.click(box);
-	await page.user.click(submit());
+	await page.user.click(box.closest("label")!);
+	await waitFor(() => assert.ok(submit().disabled));
+	fireEvent.submit(submit().form!);
 	assert.ok(submit().disabled);
 	assert.equal(editor().value, "Audio");
 	assert.deepEqual(replies, []);
@@ -266,7 +242,10 @@ it("reveals one or two inline answers per card without selecting or sending", as
 	assert.deepEqual(replies, []);
 });
 
-const logo = { src: "data:image/png;base64,AAAA", alt: "The blue symbol" };
+const logo = {
+	src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgCDjxHwADhAIY265XUgAAAABJRU5ErkJggg==",
+	alt: "The blue symbol",
+};
 const visual = { ...input, options: [{ label: "Logo", image: logo }, { label: "No logo" }] };
 
 it("shows no before/after labels for unrelated choices, even with multiple images", async () => {
@@ -276,7 +255,7 @@ it("shows no before/after labels for unrelated choices, even with multiple image
 });
 
 it("shows selectable code and text only for the relevant choices, outside the voting controls", async () => {
-	page.behavior.setLanguage("fr");
+	page.setLanguage("fr");
 	const before = "if (i < n) next();";
 	const after = "if (i < n) {\n  next();\n}";
 	const options = [
@@ -322,7 +301,10 @@ it("shows selectable code and text only for the relevant choices, outside the vo
 });
 
 it("opens just one option's image pair without submitting or modifying a multi-selection", async () => {
-	const after = { src: "data:image/png;base64,BBBB", alt: "The red symbol" };
+	const after = {
+		src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4oaHxHwAE7AIY0raoogAAAABJRU5ErkJggg==",
+		alt: "The red symbol",
+	};
 	const options = [
 		{ label: "Original", image: { ...logo, alt: "Independent option" } },
 		{ label: "Recolor", comparison: { kind: "image" as const, before: logo, after } },
@@ -476,7 +458,7 @@ it("does not preselect or submit a recommendation in multi mode", async () => {
 it("keeps notes per choice, separate from the custom reply, and submits only the active one with Cmd+Enter", async () => {
 	render({ input: advised });
 	const other = await page.screen.findByRole("radio", { name: "Another option" });
-	await page.user.click(other);
+	await page.user.click(other.closest("label")!);
 	await page.user.type(editor(), "Use a photo");
 	await pick("Logo");
 	assert.ok(!page.screen.queryByRole("textbox"));
@@ -489,7 +471,7 @@ it("keeps notes per choice, separate from the custom reply, and submits only the
 	await page.user.click(page.screen.getByRole("button", { name: "Add a note to: No logo" }));
 	assert.equal(editor().value, "");
 	await page.user.keyboard("Just the title");
-	await page.user.click(other);
+	await page.user.click(other.closest("label")!);
 	assert.equal(editor().value, "Use a photo");
 	await pick("Logo");
 	assert.equal(editor().value, "With the memo title\nin blue");
@@ -571,13 +553,13 @@ it("does not offer comparison or alternatives for a free-text prompt", async () 
 it("compares distinct images with shared zoom, a split and reset, without voting", async () => {
 	const options = ["Blue", "Sky", "Night"].map((label) => ({ label, image: { ...logo, alt: `Preview ${label}` } }));
 	render({ input: { ...input, options: [...options, { label: "Other" }], multi: true } });
-	await page.user.click(await page.screen.findByRole("checkbox", { name: "Sky" }));
+	await pick("Sky", "checkbox");
 	await page.user.click(page.screen.getByRole("button", { name: "Compare images" }));
 	const modal = within(page.screen.getByRole("dialog"));
 	const a = modal.getByRole("combobox", { name: "Image A" });
 	const b = modal.getByRole("combobox", { name: "Image B" });
-	await page.user.selectOptions(a, "2");
-	await page.user.selectOptions(b, "2");
+	fireEvent.change(a, { target: { value: "2" } });
+	fireEvent.change(b, { target: { value: "2" } });
 	assert.deepEqual(
 		modal.getAllByRole("img").map((i) => i.getAttribute("alt")),
 		["Preview Sky", "Preview Night"],
@@ -603,7 +585,7 @@ it("switches to French without changing the options or dropping a note in progre
 	await pick("Logo");
 	await page.user.click(page.screen.getByRole("button", { name: "Add a note to: Logo" }));
 	await page.user.keyboard("En bleu");
-	page.behavior.setLanguage("fr-CA");
+	page.setLanguage("fr-CA");
 	await page.screen.findByText(/^Mon conseil/);
 	assert.ok(page.screen.getByRole("radio", { name: "Autre réponse" }));
 	assert.ok(page.screen.getByRole("radio", { name: "Logo", checked: true }));
@@ -615,7 +597,7 @@ it("switches to French without changing the options or dropping a note in progre
 });
 
 it("uses French controls for previews and asks for alternatives in French", async () => {
-	page.behavior.setLanguage("fr");
+	page.setLanguage("fr");
 	render({ input: visual });
 	await page.user.click(await page.screen.findByRole("button", { name: /^Agrandir l’aperçu : Logo/ }));
 	const modal = within(page.screen.getByRole("dialog", { name: "Galerie d’images" }));

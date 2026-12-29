@@ -2,7 +2,7 @@
 # Use the installed matching release on Linux x64 until its exact SDK is published on npm.
 set -euo pipefail
 case ${2:-visualizations} in
-  visualizations|flint|d2|annotations) cd "$(dirname "$0")/../../${2:-visualizations}" ;;
+  visualizations|flint|d2|code-diff|annotations) cd "$(dirname "$0")/../../${2:-visualizations}" ;;
   *) echo 'Unknown plugin' >&2; exit 1 ;;
 esac
 release=$(realpath "${1:?Pass the installed release directory containing node_modules and node/bin}")
@@ -19,6 +19,12 @@ console.log(JSON.stringify({private:true, devDependencies, dependencies}));
 NODE
 (cd "$tmp" && npm install --install-links --legacy-peer-deps --ignore-scripts --no-audit --no-fund)
 cp -a "$release/node_modules" node_modules
+# Prefer the requested npm packages over linked directories in a locally augmented release.
+for package in "$tmp"/node_modules/*; do
+  [[ ! -d $package ]] && continue
+  destination=node_modules/${package##*/}
+  [[ ! -L $destination ]] || unlink "$destination"
+done
 cp -an "$tmp/node_modules/." node_modules/
 cp --remove-destination "$release/node/bin/esbuild" node_modules/@esbuild/linux-x64/bin/esbuild
 if [[ -L node_modules/@earendil-works/pi-env/bin ]]; then

@@ -17,7 +17,7 @@ Keep the selection inside one reply. Escape hides the actions. They don’t appe
 
 ## Development
 
-This web plugin uses Pi Roam 1.10.0’s `composerPart`, the `data-attach-drop` area, rendered transcript rows and native `quote` chips. The one-time handoff stays in the page and targets the new session’s main conversation. Pi then manages the draft. Re-run the browser test when the transcript DOM or quote format changes.
+This web plugin uses Pi Roam 1.12.0’s `composerPart`, the `data-attach-drop` area, rendered transcript rows and native `quote` chips. The one-time handoff stays in the page and targets the new session’s main conversation. Pi then manages the draft. Re-run the browser test when the transcript DOM or quote format changes.
 
 - `npm run check` and `npm test` run static and unit checks.
 - `CHROMIUM_BIN=/path/to/chrome npm run test:browser` uses isolated sessions and a local test provider that echoes the last model input. No external model is called. Set `PI_ROAM_SHOTS` to save the English desktop and phone screenshots.
@@ -41,7 +41,7 @@ La sélection doit rester dans une seule réponse. Échap ferme les actions. Ell
 
 ### Développement
 
-Extension web `satochiche.quote`, testée sur Pi Roam 1.10.0. Elle utilise `composerPart`, la zone `data-attach-drop`, les lignes affichées du transcript et le format natif de pastille `quote`. Le transfert est local à la page, limité à la conversation principale de la nouvelle session et consommé une seule fois. Pi gère ensuite le brouillon. Relancer le test navigateur en cas de changement du DOM ou du format des citations.
+Extension web `satochiche.quote`, testée sur Pi Roam 1.12.0. Elle utilise `composerPart`, la zone `data-attach-drop`, les lignes affichées du transcript et le format natif de pastille `quote`. Le transfert est local à la page, limité à la conversation principale de la nouvelle session et consommé une seule fois. Pi gère ensuite le brouillon. Relancer le test navigateur en cas de changement du DOM ou du format des citations.
 
 - `npm run check` et `npm test` pour les contrôles statiques et unitaires.
 - `CHROMIUM_BIN=/chemin/vers/chrome npm run test:browser` : sessions isolées et fournisseur factice local qui renvoie le dernier message reçu. Aucun appel à un LLM externe.

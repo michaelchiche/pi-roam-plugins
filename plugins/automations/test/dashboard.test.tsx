@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { fireEvent, within } from "@testing-library/dom";
+import { beforeEach, it } from "node:test";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import { Dashboard } from "../dashboard.tsx";
@@ -11,37 +10,56 @@ import { groupOutput } from "../engine.ts";
 import { Language, translator } from "../language.ts";
 import { answered, apply, empty, type State } from "../state.ts";
 
-let page: PageStandIns;
+let page: ComponentPage;
 const projects = [
 	{ id: "alpha", name: "Alpha" },
 	{ id: "beta", name: "Bêta" },
 ];
 beforeEach(async () => {
-	page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+	page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 });
-afterEach(() => page.close(context));
 
 // A fresh snapshot on each command, as on the real page; no scheduler or agent.
 function show(state: State, openSession: (id: string) => void = () => {}) {
 	function Harness() {
 		const [data, setData] = useState(() => structuredClone(state));
 		return (
-			<Dashboard
-				data={data}
-				projects={projects}
-				openSession={openSession}
-				act={async (command) => {
-					apply(state, command, Date.now());
-					setData(structuredClone(state));
-				}}
-			/>
+			<div style={{ display: "flex", flexDirection: "column", width: 1200, height: 800 }}>
+				<Dashboard
+					data={data}
+					projects={projects}
+					openSession={openSession}
+					act={async (command) => {
+						apply(state, command, Date.now());
+						setData(structuredClone(state));
+					}}
+				/>
+			</div>
 		);
 	}
 	page.render(<Harness />);
 }
-const click = async (name: string | RegExp) => page.user.click(await page.screen.findByRole("button", { name }));
-const input = (name: string) => page.screen.getByRole("textbox", { name });
-const toggle = async (name: string | RegExp) => page.user.click(await page.screen.findByRole("switch", { name }));
+const click = async (name: string | RegExp) => {
+	if (name === "List")
+		await waitFor(() =>
+			assert.equal(
+				page.screen.getByRole("region", { name: "Interactive graph" }).getAttribute("aria-busy"),
+				"false",
+			),
+		);
+	await page.user.click(await page.screen.findByRole("button", { name }));
+};
+const input = (name: string) => page.screen.getByRole("textbox", { name }) as HTMLInputElement;
+const append = async (field: HTMLInputElement, text: string) => {
+	await page.user.click(field);
+	field.setSelectionRange(field.value.length, field.value.length);
+	await page.user.keyboard(text);
+};
+const toggle = async (name: string | RegExp) => {
+	const target = await page.screen.findByRole("switch", { name });
+	target.scrollIntoView({ block: "center" });
+	await page.user.click(target);
+};
 const mastra = "Use Mastra";
 
 const settings = () =>
@@ -67,17 +85,17 @@ it("lets the user switch to Routines and back even with approvals and unsaved ed
 	show(state);
 	await click(/Step 2:/);
 	await page.user.click(page.screen.getByRole("switch", { name: "Approval before step 2" }));
-	await page.user.type(input("Instructions for step 2"), " IMPORTANT");
+	await append(input("Instructions for step 2"), " IMPORTANT");
 	await click("Routines");
 	await page.user.clear(input("What should Pi do?"));
 	await page.user.type(input("What should Pi do?"), "Mon bilan");
 	await click("Workflows");
-	assert.match((input("Instructions for step 2") as HTMLTextAreaElement).value, /IMPORTANT$/);
+	assert.match(input("Instructions for step 2").value, /IMPORTANT$/);
 	await click("Move step 2 up");
 	await click("Save");
 	assert.equal(state.flows[0].steps[0].approval, true);
 	await click("Routines");
-	assert.equal((input("What should Pi do?") as HTMLTextAreaElement).value, "Mon bilan");
+	assert.equal(input("What should Pi do?").value, "Mon bilan");
 	await click("Run");
 	assert.equal(state.runs[0].flow.name, "Mon bilan");
 	assert.equal(state.runs[0].flow.steps.length, 1);
@@ -113,7 +131,7 @@ it("adds ready-made or custom steps, validates conditions and fills parameters i
 	await click("Identify risks");
 	await click("Add a step");
 	await click("Custom prompt");
-	await page.user.type(input("Instructions for step 4"), "Summary pour {{{{topic}}");
+	await page.user.type(input("Instructions for step 4"), "Summary pour {{topic}}");
 	await page.user.click(page.screen.getByText("Step options"));
 	await page.user.type(input("Condition"), "OK");
 	await page.user.click(
@@ -254,17 +272,19 @@ it("groups three agents, requires a model for thinking, keeps per-step settings 
 	await page.user.click(page.screen.getByRole("combobox", { name: /Thinking for step 2/ }));
 	await page.user.click(await page.screen.findByRole("option", { name: "High" }));
 	page.screen.getByText(/Step 2: choose a model/);
-	await click("Run");
+	const invalidRun = page.screen.getByRole("button", { name: "Run" });
+	assert.ok(invalidRun.matches(":disabled"));
+	fireEvent.click(invalidRun);
 	assert.equal(state.runs.length, 0);
 	await page.user.type(input("Model for step 2"), " agent/pro ");
-	await page.user.type(input("Instructions for step 2"), " IMPORTANT");
+	await append(input("Instructions for step 2"), " IMPORTANT");
 	await click("Add a step");
 	await click("Identify risks");
 	await click(/Step 3:/);
 	await toggle(/in parallel/);
 	await click("Add a step");
 	await click("Custom prompt");
-	await page.user.type(input("Instructions for step 4"), "Bilan pour {{{{topic}}");
+	await page.user.type(input("Instructions for step 4"), "Bilan pour {{topic}}");
 	await click("Add {{previous}}");
 	assert.equal(page.screen.queryByRole("button", { name: "Add {{previous}}" }), null);
 	await page.user.type(input("topic"), "Contrats");
@@ -277,11 +297,12 @@ it("groups three agents, requires a model for thinking, keeps per-step settings 
 	await click(/Step 2:/);
 	const handle = page.screen.getByRole("button", { name: "Edit step 2" });
 	const target = page.screen.getByRole("button", { name: /Step 3:/ });
-	flushSync(() => fireEvent.dragStart(handle, { dataTransfer: { setData() {} } }));
-	fireEvent.dragOver(target);
-	flushSync(() => fireEvent.drop(target));
-	fireEvent.dragEnd(handle);
-	assert.match((input("Instructions for step 3") as HTMLTextAreaElement).value, /IMPORTANT$/);
+	const transfer = new DataTransfer();
+	flushSync(() => fireEvent.dragStart(handle, { dataTransfer: transfer }));
+	fireEvent.dragOver(target, { dataTransfer: transfer });
+	flushSync(() => fireEvent.drop(target, { dataTransfer: transfer }));
+	fireEvent.dragEnd(handle, { dataTransfer: transfer });
+	assert.match(input("Instructions for step 3").value, /IMPORTANT$/);
 	await click("History");
 	await click("Workflows");
 	await click("Run");
@@ -439,7 +460,7 @@ it("uses French labels, starter prompts and step validation in a French locale",
 		</Language.Provider>,
 	);
 	await click(/Étape 1 : Analyser les changements/);
-	assert.match((input("Consigne de l’étape 1") as HTMLTextAreaElement).value, /^Examine les changements Git/);
+	assert.match(input("Consigne de l’étape 1").value, /^Examine les changements Git/);
 	await page.user.click(page.screen.getByText("Nom, modèle et planification"));
 	await page.user.type(input("Modèle (facultatif)"), "incorrect");
 	await click("Enregistrer");

@@ -6,7 +6,7 @@ See unread replies, pending requests and active sessions across Global and your 
 
 The sidebar shows available models, not subscription quotas. It moves below the session lists on small screens. No provider API calls or credentials are needed. Turn off **Use this home** to return to the classic view on this device. The guest and first-run screens stay unchanged.
 
-Pi Roam 1.10.0 only provides a slot for a secondary tile. The dashboard mounts next to the native home view and leaves it alone when that anchor is missing. Recheck the anchor after a host upgrade. The dashboard respects the viewer’s access, does not mark sessions as read, and only opens conversations on request. The interface follows Pi Roam’s language (English or French).
+Pi Roam 1.12.0 only provides a slot for a secondary tile. The dashboard mounts next to the native home view and leaves it alone when that anchor is missing. Recheck the anchor after a host upgrade. The dashboard respects the viewer’s access, does not mark sessions as read, and only opens conversations on request. The interface follows Pi Roam’s language (English or French).
 
 See the [catalog](../../README.md) for installation and testing. No extra runtime dependencies are needed.
 
@@ -26,7 +26,7 @@ Désactivez **Utiliser cet accueil** pour revenir à l’accueil classique, qui 
 
 ### Installation et contrôles
 
-Depuis ce dossier, avec Node.js ≥ 26.15.1 et le SDK Pi Roam 1.10.0. Pas de dépendance supplémentaire en production.
+Depuis ce dossier, avec Node.js ≥ 26.15.1 et le SDK Pi Roam 1.12.0. Pas de dépendance supplémentaire en production.
 
 ```sh
 npm install --install-links --ignore-scripts

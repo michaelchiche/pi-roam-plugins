@@ -1,36 +1,24 @@
 import assert from "node:assert/strict";
-import { it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
+import { it } from "node:test";
+import { sessionOf, Workspace } from "@earendil-works/pi-roam/v1";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { Composer, type ComposerProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useImperativeHandle, useState } from "react";
 import type { Draft } from "../annotation.ts";
-import { messages } from "../messages.ts";
 import { Review } from "../review.tsx";
 
-// Load the real catalogs without installing the transcript’s composer over our test double.
-const facet = defineFacet((_host, self) => {
-	self.contribute(Translations, messages.translations);
-});
-
-const session = ids.session("origin");
-const target = ids.workspace("private");
 const png = new Blob(["test"], { type: "image/png" });
 
-async function setup(t: TestContext) {
-	const reply = Promise.withResolvers<{ workspace: typeof target }>();
+async function setup() {
 	const appends: Draft[] = [];
 	const inserted: string[] = [];
 	const attached: string[] = [];
-	const make = { answer: () => reply.promise };
 	const media = { encode: (accept: BlobCallback) => accept(png), attachable: true };
-	function DraftComposer({ ref, where }: ComposerProps) {
-		assert.equal(where.session, target);
+	function DraftComposer({ ref }: ComposerProps) {
 		useImperativeHandle(
 			ref,
 			() => ({
@@ -43,40 +31,20 @@ async function setup(t: TestContext) {
 		);
 		return <div data-test-composer="" />;
 	}
-	const page = await pageStandIns(
-		{
-			tree: {
-				workspace: ids.workspace("pi"),
-				kind: Pi.name,
-				name: "Global",
-				makes: [SessionWorkspace.name],
-				children: [{ workspace: session, kind: SessionWorkspace.name, name: "Origin" }],
-			},
-			builtIns: ["things", "preferences"],
-			facets: [{ name: messages.namespace, facet }],
-			components: [componentOf(Composer, DraftComposer)],
-			answers: ({ method }) => (method === "makeWorkspace" ? make.answer() : undefined),
-		},
-		context,
-	);
-	t.after(async () => {
-		reply.resolve({ workspace: target });
-		await page.close(context);
-		assert.deepEqual(page.errors, []);
+	const page = await componentPage({
+		as: "owner",
+		builtIns: ["things", "transcript", "mentions", "preferences"],
+		components: [componentOf(Composer, DraftComposer, { replaces: true })],
 	});
-	page.behavior.failHolds(SessionModels, "No test model");
-	// jsdom does not implement modal dialogs or the canvas encoder.
-	HTMLDialogElement.prototype.showModal = function () {
-		this.open = true;
-	};
-	HTMLDialogElement.prototype.close = function () {
-		this.open = false;
-	};
-	Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-		value(this: HTMLCanvasElement) {
-			return { canvas: this, drawImage() {} };
-		},
+	const workspace = await page.things.makeWorkspace({
+		kind: SessionWorkspace.name,
+		workspace: page.pi,
+		name: "Origin",
+		input: { shared: false, nameFromFirstMessage: false, model: null },
+		by: { kind: "person", person: page.person },
 	});
+	const session = sessionOf(workspace);
+	page.calls.refuseHolds(SessionModels, "No test model");
 	HTMLCanvasElement.prototype.toBlob = (accept) => media.encode(accept);
 	const pixels = document.createElement("canvas");
 	function TestReview() {
@@ -99,14 +67,16 @@ async function setup(t: TestContext) {
 	await page.user.type(note, "Needs work.");
 	const prepare = page.screen.getByRole("button", { name: "Create thread and draft" }) as HTMLButtonElement;
 	await waitFor(() => assert.equal(prepare.disabled, false), { timeout: 2000 });
-	const calls = () => page.log.calls.filter((call) => call.method === "makeWorkspace");
-	return { page, prepare, note, reply, make, media, appends, inserted, attached, calls };
+	const calls = () => page.calls.log.filter((call) => call.method === "makeWorkspace");
+	const holdCreation = () => page.calls.hold(Workspace, "makeWorkspace");
+	return { page, prepare, note, media, appends, inserted, attached, calls, holdCreation };
 }
 
-it("Escape stops a pending creation immediately; a retry uses the same request and only the revised notes", async (t) => {
-	const { page, prepare, note, reply, calls, inserted, attached, appends } = await setup(t);
+it("Escape stops a pending creation immediately; a retry uses the same request and only the revised notes", async () => {
+	const { page, prepare, note, calls, inserted, attached, appends, holdCreation } = await setup();
+	const creation = holdCreation();
 	await page.user.dblClick(prepare);
-	await waitFor(() => assert.equal(calls().length, 1), { timeout: 2000 });
+	await creation.made;
 	assert.equal(prepare.disabled, true);
 	const dialog = page.screen.getByRole("dialog");
 	assert.equal(fireEvent(dialog, new Event("cancel", { cancelable: true })), false);
@@ -115,26 +85,27 @@ it("Escape stops a pending creation immediately; a retry uses the same request a
 	await page.user.type(note, " New note.");
 	await page.user.click(prepare);
 	assert.equal(note.readOnly, true);
-	reply.resolve({ workspace: target });
+	creation.release();
 	await waitFor(() => assert.equal(note.isConnected, false), { timeout: 2000 });
 	assert.equal(calls().length, 1);
 	assert.deepEqual(inserted, ["Image · Comment\nNeeds work. New note."]);
 	assert.deepEqual(attached, ["image-annotated.png"]);
 	assert.deepEqual(appends, []);
-	assert.deepEqual(calls()[0].args, {
+	assert.deepEqual(calls()[0].args[0], {
 		kind: SessionWorkspace.name,
 		name: "Image · Comments",
 		input: { shared: false, nameFromFirstMessage: false },
 	});
-	assert.ok(page.log.calls.every((call) => call.method !== "send"));
+	assert.ok(page.calls.log.every((call) => call.method !== "send"));
 });
 
 it("a creation deadline unlocks the dialog; a late workspace cannot stage a draft or navigate", async (t) => {
-	const { page, prepare, note, reply, calls, inserted, attached, appends } = await setup(t);
+	const { page, prepare, note, calls, inserted, attached, appends, holdCreation } = await setup();
+	const creation = holdCreation();
 	const clock = t.mock.method(globalThis, "setTimeout");
-	const origin = page.history.url;
+	const origin = location.href;
 	await page.user.click(prepare);
-	await waitFor(() => assert.equal(calls().length, 1), { timeout: 2000 });
+	await creation.made;
 	await page.screen.findByText("Creating a private thread…");
 	// Exercise the real deadline callback without holding a test process for twelve seconds.
 	const expire = clock.mock.calls.findLast((call) => call.arguments[1] === 12000)?.arguments[0];
@@ -144,14 +115,14 @@ it("a creation deadline unlocks the dialog; a late workspace cannot stage a draf
 	assert.equal(note.readOnly, false);
 	assert.equal(note.value, "Needs work.");
 	assert.equal(prepare.disabled, false);
-	reply.resolve({ workspace: target });
+	creation.release();
 	await page.screen.findByText(/The private thread is ready/, {}, { timeout: 2000 });
 	assert.equal(prepare.textContent, "Resume preparation");
 	await page.user.type(note, " Again.");
 	assert.deepEqual(inserted, []);
 	assert.deepEqual(attached, []);
 	assert.equal(appends.length, 0);
-	assert.equal(page.history.url, origin);
+	assert.equal(location.href, origin);
 	await page.user.click(page.screen.getByRole("button", { name: "This thread" }));
 	await page.user.click(prepare);
 	assert.deepEqual(
@@ -161,8 +132,8 @@ it("a creation deadline unlocks the dialog; a late workspace cannot stage a draf
 	assert.equal(calls().length, 1);
 });
 
-it("stopping a delayed PNG export leaves the notes intact and ignores the old encoder", async (t) => {
-	const { page, prepare, note, media, appends, calls } = await setup(t);
+it("stopping a delayed PNG export leaves the notes intact and ignores the old encoder", async () => {
+	const { page, prepare, note, media, appends, calls } = await setup();
 	const encoders: BlobCallback[] = [];
 	media.encode = (accept) => {
 		encoders.push(accept);
@@ -178,7 +149,7 @@ it("stopping a delayed PNG export leaves the notes intact and ignores the old en
 	await page.user.click(prepare);
 	assert.equal(encoders.length, 2);
 	encoders[0](png);
-	await new Promise<void>((resolve) => setImmediate(resolve));
+	await Promise.resolve();
 	assert.equal(note.readOnly, true);
 	assert.equal(appends.length, 0);
 	encoders[1](png);
@@ -190,11 +161,13 @@ it("stopping a delayed PNG export leaves the notes intact and ignores the old en
 	assert.deepEqual(calls(), []);
 });
 
-it("Close stops waiting for attachments; a retry uses the existing private workspace", async (t) => {
-	const { page, prepare, note, reply, media, inserted, attached, calls } = await setup(t);
+it("Close stops waiting for attachments; a retry uses the existing private workspace", async () => {
+	const { page, prepare, note, media, inserted, attached, calls, holdCreation } = await setup();
+	const creation = holdCreation();
 	media.attachable = false;
-	reply.resolve({ workspace: target });
 	await page.user.click(prepare);
+	await creation.made;
+	creation.release();
 	await waitFor(() => assert.ok(document.querySelector("[data-test-composer]")), { timeout: 2000 });
 	await page.user.click(page.screen.getByRole("button", { name: "Close" }));
 	assert.ok(!document.querySelector("[data-test-composer]"));
@@ -208,28 +181,29 @@ it("Close stops waiting for attachments; a retry uses the existing private works
 	assert.deepEqual(attached, ["image-annotated.png"]);
 });
 
-it("a refused creation is retryable; it never falls back to the original draft", async (t) => {
-	const { page, prepare, note, make, calls, inserted, appends } = await setup(t);
-	make.answer = async () => {
-		throw Error("Denied");
-	};
+it("a refused creation is retryable; it never falls back to the original draft", async () => {
+	const { page, prepare, note, calls, inserted, appends, holdCreation } = await setup();
+	page.calls.refuse(Workspace, "makeWorkspace", new Error("Denied"));
 	await page.user.click(prepare);
 	await page.screen.findByRole("alert", {}, { timeout: 2000 });
 	assert.equal(note.value, "Needs work.");
 	assert.equal(note.readOnly, false);
-	make.answer = async () => ({ workspace: target });
+	const retry = holdCreation();
 	await page.user.click(prepare);
+	await retry.made;
+	retry.release();
 	await waitFor(() => assert.equal(note.isConnected, false), { timeout: 2000 });
 	assert.equal(calls().length, 2);
 	assert.deepEqual(inserted, ["Image · Comment\nNeeds work."]);
 	assert.deepEqual(appends, []);
 });
 
-it("abandoning a stopped review never opens or changes a late destination", async (t) => {
-	const { page, prepare, note, reply, calls, inserted, attached, appends } = await setup(t);
-	const origin = page.history.url;
+it("abandoning a stopped review never opens or changes a late destination", async () => {
+	const { page, prepare, note, calls, inserted, attached, appends, holdCreation } = await setup();
+	const creation = holdCreation();
+	const origin = location.href;
 	await page.user.click(prepare);
-	await waitFor(() => assert.equal(calls().length, 1), { timeout: 2000 });
+	await creation.made;
 	await page.user.click(page.screen.getByRole("button", { name: "Cancel preparation" }));
 	await page.user.click(page.screen.getByRole("button", { name: "Close" }));
 	await page.user.click(page.screen.getByRole("button", { name: "Keep editing" }));
@@ -237,20 +211,21 @@ it("abandoning a stopped review never opens or changes a late destination", asyn
 	await page.user.click(page.screen.getByRole("button", { name: "Close" }));
 	await page.user.click(page.screen.getByRole("button", { name: "Discard" }));
 	assert.equal(note.isConnected, false);
-	reply.resolve({ workspace: target });
-	await new Promise<void>((resolve) => setImmediate(resolve));
-	assert.equal(page.history.url, origin);
+	creation.release();
+	await page.loaded();
+	assert.equal(location.href, origin);
 	assert.deepEqual(inserted, []);
 	assert.deepEqual(attached, []);
 	assert.deepEqual(appends, []);
+	assert.equal(calls().length, 1);
 });
 
-it("switches languages without losing pins or changing the user's text, then prepares a French draft", async (t) => {
-	const { page, prepare, note, reply, calls, inserted, attached, media } = await setup(t);
+it("switches languages without losing pins or changing the user's text, then prepares a French draft", async () => {
+	const { page, prepare, note, media, calls, inserted, attached, holdCreation } = await setup();
 	const board = page.screen.getByRole("button", { name: "Place a pin on the image" });
 	fireEvent.click(board, { detail: 0 });
 	await page.screen.findByRole("button", { name: "Show pin 1" });
-	page.behavior.setLanguage("fr-CA");
+	page.setLanguage("fr-CA");
 	await page.screen.findByRole("dialog", { name: "Annoter · Image" });
 	assert.equal(page.screen.getByRole("textbox", { name: "Commentaire 1" }), note);
 	assert.equal(note.value, "Needs work.");
@@ -262,12 +237,14 @@ it("switches languages without losing pins or changing the user's text, then pre
 	assert.equal((await page.screen.findByRole("alert")).textContent, "Impossible de créer la copie annotée.");
 	assert.equal(calls().length, 0);
 	media.encode = (accept) => accept(png);
-	reply.resolve({ workspace: target });
+	const creation = holdCreation();
 	await page.user.click(prepare);
+	await creation.made;
+	creation.release();
 	await waitFor(() => assert.equal(note.isConnected, false), { timeout: 2000 });
 	assert.deepEqual(inserted, ["Image · Commentaire\nPlus de contraste."]);
 	assert.deepEqual(attached, ["image-annote.png"]);
-	assert.deepEqual(calls()[0].args, {
+	assert.deepEqual(calls()[0].args[0], {
 		kind: SessionWorkspace.name,
 		name: "Image · Commentaires",
 		input: { shared: false, nameFromFirstMessage: false },

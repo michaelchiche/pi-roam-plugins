@@ -2,6 +2,7 @@
 
 ## Non publié
 
+- Compatibilité avec Pi Roam 1.12.0 et migration des tests composants vers `testing/component`. La préparation locale accepte aussi `code-diff` et remplace les liens de paquets de développement par leurs dépendances npm prévues.
 - Le composant `code-blocks` reçoit les langages actifs du registre dans la propriété facultative `reservedLanguages` pour éviter les doubles rendus.
 
 ## [0.3.0]
