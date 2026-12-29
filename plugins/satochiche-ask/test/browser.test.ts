@@ -3,7 +3,7 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Static, sessionOf } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, Request, type Static, sessionOf } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
@@ -50,7 +50,7 @@ async function openCard(t: TestContext, build: (day: string, night: string) => S
 	const night = await b.evaluate<string>(`(${cover})(true)`);
 	const input = build(day, night);
 	const by = { kind: "person", person: principal.person } as const;
-	await server.host.root(async (ctx) => {
+	const { request } = await server.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const { workspace } = await makeWorkspace(
 			things,
@@ -58,7 +58,7 @@ async function openCard(t: TestContext, build: (day: string, night: string) => S
 			{ workspace: pi, name: "Hiking guide", by, input: { shared: false, location: null } },
 			ctx,
 		);
-		await things.raise(
+		return things.raise(
 			{
 				workspace,
 				by: { kind: "agent", session: sessionOf(workspace) },
@@ -80,11 +80,25 @@ async function openCard(t: TestContext, build: (day: string, night: string) => S
 		await b.wait(`Array.from(document.querySelectorAll('img')).every(i=>i.complete && i.naturalWidth)`);
 		await b.screenshot(join(SHOTS, `${name}.png`));
 	};
-	return { b, shot };
+	const read = () =>
+		server.host.root(
+			async (ctx) => {
+				const card = await ctx.get(Request, { request });
+				assert.ok(card.read);
+				return card.read({}, ctx);
+			},
+			context,
+			{ principal },
+		);
+	return { b, shot, read };
 }
 
+// Browser.click targets the centre of the label, not the small native input.
+const pick = (label: string) => `form fieldset label:has(input[data-ask-option][value="${label}"])`;
+const submit = 'form button[type="submit"]';
+
 it("inspects previews without voting in the native Inbox on desktop and phone", { skip: BROWSER_SKIP }, async (t) => {
-	const { b, shot } = await openCard(t, (day, night) => ({
+	const { b, shot, read } = await openCard(t, (day, night) => ({
 		question: "Which cover should we use for High Trails?",
 		options: [
 			{
@@ -105,22 +119,40 @@ it("inspects previews without voting in the native Inbox on desktop and phone", 
 	assert.match(await b.text("fieldset"), /Recommended/);
 	await shot("choices");
 	await b.click(image);
-	await b.click('button[aria-label="Next image"]');
-	await b.settled('dialog img[alt="Full moon above blue peaks"]');
+	await b.settled('dialog button[aria-label="Next image"]');
+	assert.match(await b.text("dialog"), /The warm colors stand out at thumbnail size\./);
+	await b.click('dialog button[aria-label="Next image"]');
+	const moon = 'dialog img[alt="Full moon above blue peaks"]';
+	await b.settled(moon);
+	assert.match(await b.text("dialog"), /2 \/ 2/);
 	await shot("gallery");
+	const fitted = await b.box(moon);
+	await b.click('dialog button[aria-label="Zoom in"]');
+	assert.ok((await b.box(moon)).width > fitted.width);
+	await b.click('dialog button[title="Sunrise"]');
+	await b.settled('dialog img[alt="Golden sky above red peaks"]');
+	assert.equal(await b.text("dialog output"), "100%");
 	await b.escape();
-	await b.click('fieldset > button[aria-haspopup="dialog"]');
+	await b.wait(`!document.querySelector('dialog[open]')`);
+	assert.ok(await b.evaluate(`document.activeElement.matches('${image}')`));
+	await b.click('fieldset button[aria-haspopup="dialog"]:not(:has(img))');
 	await b.settled('dialog[aria-label="Compare images"]');
 	await shot("comparison");
 	await b.escape();
 	await b.colorScheme("dark");
 	await b.size(PHONE);
-	await b.settled(image);
+	await b.settled(`[data-sheet-frame="drawer"] ${image}`);
 	await shot("choices-phone");
-	await b.click('button[aria-label="Add a note to: Sunrise"]');
-	await b.type('form input[type="text"]', "Keep the title in white.");
+	assert.ok(await b.evaluate(`!document.querySelector('form input:checked, [data-ask-note], form textarea')`));
+	await b.click(pick("Sunrise"));
+	assert.ok(
+		await b.evaluate(`document.querySelector('input[data-ask-option][type=radio]:checked')?.value === 'Sunrise'`),
+	);
+	await b.click('[data-ask-note][aria-label="Add a note to: Sunrise"]');
+	await b.type("form textarea", "Keep the title in white.");
 	await shot("note-phone");
 	assert.equal(await b.evaluate(`document.querySelectorAll('[data-coding-inbox-row]').length`), 1);
+	assert.equal((await read()).outcome, null);
 });
 
 it("stacks five illustrated answers and reflows each example inside its own row", { skip: BROWSER_SKIP }, async (t) => {
@@ -154,29 +186,103 @@ it("stacks five illustrated answers and reflows each example inside its own row"
 			{ label: "Use a large print edition" },
 		],
 	}));
-	await b.settled('fieldset input[type="checkbox"]');
+	await b.settled('fieldset input[data-ask-option][type="checkbox"]');
 	for (const viewport of [{ ...DESKTOP, width: 1854, height: 1100 }, DESKTOP, PHONE]) {
 		await b.size(viewport);
 		const wide = viewport.width > DESKTOP.width;
 		await b.colorScheme(wide ? "dark" : "light");
+		if (viewport.phone) await b.settled('[data-sheet-frame="drawer"] input[data-ask-option]');
 		await shot(`stacked-${viewport.width}`);
 		const layout = await b.evaluate(`(() => {
-			const list = document.querySelector('form > fieldset > div');
-			const rows = Array.from(list.children, el => el.getBoundingClientRect());
-			const first = list.querySelector('img').closest('button').getBoundingClientRect();
-			const label = list.querySelector('label').getBoundingClientRect();
+			const list = document.querySelector('fieldset [data-ask-list]');
+			const cards = Array.from(list.querySelectorAll('[data-ask-card]'));
+			const rows = cards.map(el => el.getBoundingClientRect());
+			const thumbnailsOnRight = cards.slice(0, 5).every((card, i) => {
+				const words = card.querySelector('label > span').getBoundingClientRect();
+				const image = card.querySelector('img').getBoundingClientRect();
+				return image.width > 0 && image.left >= words.right && image.right <= rows[i].right
+					&& image.bottom > words.top && image.top < words.bottom;
+			});
 			const [before, after] = Array.from(list.querySelectorAll('figure'), el => el.getBoundingClientRect());
 			return {
 				rows: rows.length,
 				stacked: rows.every((row, i) => Math.abs(row.width - list.clientWidth) < 1 && (!i || row.top >= rows[i - 1].bottom)),
 				fits: list.scrollWidth <= list.clientWidth,
-				thumbnailBeside: first.right <= label.left,
+				thumbnailsOnRight,
 				pairBeside: before.right <= after.left,
 			};
 		})()`);
-		assert.deepEqual(layout, { rows: 8, stacked: true, fits: true, thumbnailBeside: wide, pairBeside: wide });
-		await b.evaluate(`document.querySelector('fieldset fieldset').scrollIntoView({block:'start'})`);
+		assert.deepEqual(layout, { rows: 8, stacked: true, fits: true, thumbnailsOnRight: true, pairBeside: true });
+		await b.evaluate(`document.querySelector('[data-ask-card]:has(code)').scrollIntoView({block:'start'})`);
 		await shot(`examples-${viewport.width}`);
 		await b.evaluate(`document.querySelector('form').scrollIntoView({block:'start'})`);
 	}
+	const change = '[data-ask-card][role="group"]:has(code)';
+	const toggle = `${change} button[aria-pressed=false]`;
+	assert.equal(await b.text(toggle), "Before / after");
+	await b.click(toggle);
+	assert.equal(await b.text(toggle), "Differences");
+	assert.equal(await b.evaluate(`document.querySelectorAll('${change} code').length`), 2);
+	assert.ok(await b.evaluate(`!document.querySelector('input[data-ask-option]:checked')`));
+});
+
+it("reviews a multi draft across phone rotations and confirms it in the Inbox", { skip: BROWSER_SKIP }, async (t) => {
+	const { b, shot, read } = await openCard(t, () => ({
+		question: "Which guide formats should we publish?",
+		multi: true,
+		options: [
+			{ label: "PDF", recommendation: "It works offline on the trail." },
+			{ label: "Web page" },
+			{ label: "Plain text" },
+		],
+	}));
+	const review = "form button[data-ask-review]";
+	const draft = () =>
+		b.evaluate(`({
+		selected: Array.from(document.querySelectorAll('input[data-ask-option]:checked'), box => box.value),
+		note: document.querySelector('form textarea').value,
+	})`);
+	const note = "Skip the appendix.";
+	await b.size(PHONE);
+	await b.settled(`[data-sheet-frame="drawer"] ${pick("PDF")}`);
+	await b.type("form textarea", note);
+	assert.ok(await b.evaluate(`document.querySelector('${submit}').disabled`));
+	await b.click(pick("Web page"));
+	await b.click(review);
+	assert.equal(await b.text(review), "Hide summary");
+	assert.deepEqual(
+		await b.evaluate(`Array.from(document.querySelectorAll('form dl:not([hidden]) dd'), el => el.textContent)`),
+		["Web page", note],
+	);
+	await b.click(review);
+	assert.equal(await b.text(review), "Show summary");
+
+	// Crossing the native drawer/pane breakpoint remounts the form.
+	await b.size({ ...PHONE, width: PHONE.height, height: PHONE.width });
+	await b.wait(`document.querySelector('[data-request-pane] form textarea')?.checkVisibility()`);
+	assert.deepEqual(await draft(), { selected: ["Web page"], note });
+	await b.click(pick("PDF"));
+	await b.size(PHONE);
+	await b.settled(`[data-sheet-frame="drawer"] ${pick("PDF")}`);
+	assert.deepEqual(await draft(), { selected: ["PDF", "Web page"], note });
+	await b.click(review);
+	await b.evaluate(`document.querySelector('form dl').scrollIntoView({block:'nearest'})`);
+	await b.settled("form dl");
+	assert.deepEqual(await b.evaluate(`Array.from(document.querySelectorAll('form dl dd'), el => el.textContent)`), [
+		"PDF · Web page",
+		note,
+	]);
+	assert.equal(await b.text(submit), "Confirm · 2 choices");
+	await shot("summary-phone");
+	assert.equal((await read()).outcome, null);
+	await b.click(submit);
+	await b.wait(`!document.querySelector('[data-coding-inbox-detail]')`);
+	const view = await read();
+	assert.equal(view.outcome?.kind, "resolved");
+	assert.deepEqual(view.yourAnswer, {
+		kind: "selection",
+		selected: ["PDF", "Web page"],
+		note,
+		text: `PDF\nWeb page\n${note}`,
+	});
 });

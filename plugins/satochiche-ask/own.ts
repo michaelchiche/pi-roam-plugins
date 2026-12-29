@@ -7,7 +7,7 @@ export const ByRequest = obj({ request: str<RequestId>({ min: 1 }) });
 // Generic worker notices contain only the request id and status in Roam 1.10.
 // The worker cannot supply a session, and no browser can call this method.
 export const Answers = askPlugin.remote("answers", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),

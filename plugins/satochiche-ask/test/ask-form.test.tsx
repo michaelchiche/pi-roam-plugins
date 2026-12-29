@@ -9,7 +9,7 @@ import { AskForm, type AskProps } from "../ask-form.tsx";
 import web from "../web.tsx";
 
 let page: PageStandIns;
-let replies: { text: string }[];
+let replies: Parameters<AskProps["answer"]>[0][];
 const input = {
 	question: "Which format?",
 	options: [{ label: "Note", description: "One page" }, { label: "Slides" }],
@@ -47,9 +47,9 @@ afterEach(async () => {
 	await page.close(context);
 	assert.deepEqual(page.errors, []);
 });
-function render(props: Partial<AskProps> = {}) {
-	function Card() {
-		const [draft, setDraft] = useState<AskProps["draft"]>();
+function render({ draft: initial, ...props }: Partial<AskProps> = {}) {
+	function Card(changes: Partial<AskProps>) {
+		const [draft, setDraft] = useState(initial);
 		return (
 			<AskForm
 				request={"test" as RequestId}
@@ -74,59 +74,196 @@ function render(props: Partial<AskProps> = {}) {
 				}}
 				decline={async () => {}}
 				{...props}
+				{...changes}
 			/>
 		);
 	}
-	page.render(<Card />);
+	const update = (changes: Partial<AskProps> = {}) => page.render(<Card {...changes} />);
+	update();
+	return update;
 }
-it("sends a label in one click, not its description", async () => {
+
+async function pick(name: string, role: "radio" | "checkbox" = "radio") {
+	const option = await page.screen.findByRole(role, { name });
+	assert.ok(option instanceof HTMLInputElement && option.matches("form fieldset input[data-ask-option]"));
+	assert.equal(option.value, name);
+	const label = option.closest("label");
+	assert.ok(label);
+	await page.user.click(label);
+	return option;
+}
+
+function submit(name = "Confirm") {
+	const button = page.screen.getByRole("button", { name });
+	assert.ok(button instanceof HTMLButtonElement && button.matches("form button[type=submit]"));
+	return button;
+}
+
+function editor() {
+	const field = page.screen.getByRole("textbox");
+	assert.ok(field instanceof HTMLTextAreaElement);
+	return field;
+}
+
+it("selects a single card without sending, then confirms only the last label, not its description", async () => {
 	render();
-	await page.user.click(await page.screen.findByRole("button", { name: /^Note/ }));
-	assert.deepEqual(replies, [{ text: "Note" }]);
+	await page.screen.findByRole("radio", { name: "Note", checked: false });
+	assert.ok(submit().disabled);
+	assert.ok(!page.screen.queryByRole("textbox"));
+	assert.ok(!page.screen.queryByRole("button", { name: /^Add a note to:/ }));
+	const slides = await pick("Slides");
+	assert.ok(slides.checked);
+	await page.user.click(page.screen.getByText("One page"));
+	assert.ok(!slides.checked);
+	assert.ok(page.screen.getByRole("radio", { name: "Note", checked: true }));
+	assert.deepEqual(replies, []);
+	await page.user.click(submit());
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["Note"], text: "Note" }]);
 });
-it("always accepts a typed alternative with Enter, but not a blank one", async () => {
+
+it("opens a custom reply only on request, preserves line breaks and rejects blank text", async () => {
 	render({ compact: false });
-	const field = await page.screen.findByRole("textbox", { name: "Another option" });
-	await page.user.type(field, "   {Enter}");
+	const other = await page.screen.findByRole("radio", { name: "Another option" });
+	assert.ok(other.matches("input[data-ask-other]"));
+	assert.ok(!page.screen.queryByRole("textbox"));
+	await page.user.click(other);
+	const field = editor();
+	await page.user.type(field, "   {Enter}{Control>}{Enter}{/Control}");
+	assert.ok(submit().disabled);
+	await page.user.keyboard("Audio{Enter}and captions  ");
+	assert.equal(field.value.trim(), "Audio\nand captions");
 	assert.deepEqual(replies, []);
-	await page.user.type(field, "Audio  {Enter}");
-	assert.deepEqual(replies, [{ text: "Audio" }]);
+	await page.user.keyboard("{Control>}{Enter}{/Control}");
+	assert.deepEqual(replies, [{ kind: "custom", text: "Audio\nand captions" }]);
 });
-it("offers only text when the option list is empty", async () => {
-	render({ input: { ...input, options: [] } });
-	await page.user.type(await page.screen.findByRole("textbox"), "Other");
-	await page.user.click(page.screen.getByRole("button", { name: "Send" }));
-	assert.deepEqual(replies, [{ text: "Other" }]);
+
+it("offers only text and Send with no options, even for a multi prompt", async () => {
+	render({ input: { ...input, options: [], multi: true } });
+	await page.screen.findByRole("textbox");
+	assert.ok(!page.screen.queryByRole("radio") && !page.screen.queryByRole("checkbox"));
+	assert.ok(submit("Send").disabled);
+	await page.user.type(editor(), "Other");
+	await page.user.click(submit("Send"));
+	assert.deepEqual(replies, [{ kind: "custom", text: "Other" }]);
 });
-it("submits all selections in display order plus optional text", async () => {
+
+it("keeps multi text as a draft until a box is checked, even on a keyboard submit", async () => {
 	render({ input: { ...input, multi: true } });
-	await page.user.click(await page.screen.findByRole("checkbox", { name: "Slides" }));
-	await page.user.click(page.screen.getByRole("checkbox", { name: /^Note/ }));
-	await page.user.type(page.screen.getByRole("textbox"), "Audio");
+	await page.screen.findByRole("textbox");
+	assert.ok(!page.screen.queryByRole("radio"));
+	await page.user.type(editor(), "Audio{Meta>}{Enter}{/Meta}");
+	assert.ok(submit().disabled);
+	const box = await pick("Slides", "checkbox");
+	assert.ok(box.checked && !submit("Confirm · 1 choice").disabled);
+	await page.user.click(box);
+	await page.user.click(submit());
+	assert.ok(submit().disabled);
+	assert.equal(editor().value, "Audio");
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
-	assert.deepEqual(replies, [{ text: "Note\nSlides\nAudio" }]);
+});
+
+it("updates the multi summary and submits selections in display order with the note", async () => {
+	render({ input: { ...input, multi: true } });
+	const show = await page.screen.findByRole("button", { name: "Show summary", expanded: false });
+	assert.ok(show.matches("[data-ask-review]"));
+	await page.user.click(show);
+	const summary = document.getElementById(show.getAttribute("aria-controls") ?? "");
+	assert.ok(summary);
+	assert.ok(summary.matches("dl:not([hidden])"));
+	const review = within(summary);
+	assert.ok(review.getByText("No choice"));
+	await page.user.type(editor(), "Audio");
+	assert.ok(review.getByText("Draft note"));
+	assert.ok(review.getByText("Audio"));
+	await pick("Slides", "checkbox");
+	await pick("Note", "checkbox");
+	assert.ok(review.getByText("Note · Slides"));
+	assert.ok(!review.queryByText("Draft note"));
+	assert.ok(review.getByText("Audio"));
+	await page.user.click(page.screen.getByRole("button", { name: "Hide summary", expanded: true }));
+	assert.ok(summary.hidden || !summary.isConnected);
+	assert.deepEqual(replies, []);
+	await page.user.click(submit("Confirm · 2 choices"));
+	assert.deepEqual(replies, [
+		{ kind: "selection", selected: ["Note", "Slides"], note: "Audio", text: "Note\nSlides\nAudio" },
+	]);
 });
 for (const state of [{ status: "resolved" as const }, { canAnswer: false }]) {
 	it(`renders a read-only reply: ${JSON.stringify(state)}`, async () => {
 		render({ ...state, mine: { text: "Audio" } });
 		await waitFor(() => assert.ok(page.screen.queryByText("Audio")));
-		assert.equal(page.screen.queryByRole("button"), null);
-		assert.equal(page.screen.queryByRole("textbox"), null);
+		assert.ok(!page.screen.queryByRole("button"));
+		assert.ok(!page.screen.queryByRole("textbox"));
+		assert.ok(!page.screen.queryByRole("radio"));
 	});
 }
 it("disables actions while pending", async () => {
 	render({ pending: true });
-	await page.user.click(await page.screen.findByRole("button", { name: /^Note/ }));
+	const option = await pick("Note");
+	assert.ok(!option.checked && option.matches(":disabled"));
 	assert.deepEqual(replies, []);
-	for (const button of page.screen.getAllByRole("button")) assert.ok(button.hasAttribute("disabled"));
+	for (const button of page.screen.getAllByRole("button")) assert.ok(button.matches(":disabled"));
 });
+
+it("hides and disables stale choices on refresh without remounting an open note", async () => {
+	const update = render();
+	await pick("Note");
+	await page.user.click(page.screen.getByRole("button", { name: "Add a note to: Note" }));
+	const field = editor();
+	await page.user.type(field, "PDF");
+	update({ refreshing: true, canAnswer: false });
+	await waitFor(() => assert.ok(document.querySelector("form fieldset[hidden]:disabled")));
+	assert.ok(!page.screen.queryByRole("radio"));
+	assert.ok(document.querySelector("form textarea") === field);
+	assert.ok(field.readOnly || field.disabled);
+	assert.ok(field.form);
+	fireEvent.submit(field.form);
+	assert.deepEqual(replies, []);
+	update();
+	await page.screen.findByRole("radio", { name: "Note", checked: true });
+	assert.ok(editor() === field);
+	assert.equal(field.value, "PDF");
+	assert.ok(!field.disabled && !field.readOnly && !submit().disabled);
+});
+
 it("shows a retryable failure and keeps the draft", async () => {
-	render({ failed: true, draft: { text: "Audio" } });
+	render({ failed: true, input: { ...input, options: [] }, draft: { text: "Audio" } });
 	await page.screen.findByRole("alert");
-	assert.ok(page.screen.getByDisplayValue("Audio"));
-	await page.user.click(page.screen.getByRole("button", { name: "Send" }));
-	assert.deepEqual(replies, [{ text: "Audio" }]);
+	assert.equal(editor().value, "Audio");
+	await page.user.click(submit("Send"));
+	assert.deepEqual(replies, [{ kind: "custom", text: "Audio" }]);
+});
+
+it("reveals one or two inline answers per card without selecting or sending", async () => {
+	const options = [
+		{
+			label: "Daily",
+			questions: [
+				{ question: "When?", answer: "At nine." },
+				{ question: "What if nothing changed?", answer: "No message." },
+			],
+		},
+		{ label: "Weekly", questions: [{ question: "Which day?", answer: "Friday." }] },
+	];
+	render({ input: { question: "How often?", options } });
+	const daily = within(await page.screen.findByRole("group", { name: "Daily" }));
+	const when = daily.getByRole("button", { name: "When?", expanded: false });
+	await page.user.click(when);
+	assert.ok(daily.getByRole("button", { name: "When?", expanded: true }));
+	assert.ok(daily.getByText("At nine."));
+	const second = daily.getByRole("button", { name: "What if nothing changed?", expanded: false });
+	await page.user.click(second);
+	assert.ok(daily.getByRole("button", { name: "When?", expanded: false }));
+	assert.ok(daily.getByText("No message."));
+	await page.user.click(second);
+	assert.ok(daily.getByRole("button", { name: "What if nothing changed?", expanded: false }));
+	assert.ok(submit().disabled);
+	await pick("Daily");
+	const weekly = within(page.screen.getByRole("group", { name: "Weekly" }));
+	await page.user.click(weekly.getByRole("button", { name: "Which day?" }));
+	assert.ok(weekly.getByText("Friday."));
+	assert.ok(daily.getByRole("radio", { checked: true }));
+	assert.deepEqual(replies, []);
 });
 
 const logo = { src: "data:image/png;base64,AAAA", alt: "The blue symbol" };
@@ -135,7 +272,7 @@ const visual = { ...input, options: [{ label: "Logo", image: logo }, { label: "N
 it("shows no before/after labels for unrelated choices, even with multiple images", async () => {
 	render({ input: { ...visual, options: [...visual.options, { label: "Other", image: logo }] } });
 	await page.screen.findByRole("button", { name: "Compare images" });
-	assert.equal(page.screen.queryByText(/^(Before|After)$/), null);
+	assert.ok(!page.screen.queryByText(/^(Before|After)$/));
 });
 
 it("shows selectable code and text only for the relevant choices, outside the voting controls", async () => {
@@ -148,7 +285,17 @@ it("shows selectable code and text only for the relevant choices, outside the vo
 		{ label: "Autre" },
 	];
 	render({ input: { ...input, options } });
-	const group = within(await page.screen.findByRole("group", { name: "Accolades" }));
+	const card = await page.screen.findByRole("group", { name: "Accolades" });
+	assert.ok(card.matches("[data-ask-card]"));
+	const group = within(card);
+	assert.ok(group.getByRole("radio", { name: "Accolades", checked: false }));
+	const diff = group.getByRole("button", { name: "Différences", pressed: true });
+	const code = group.getByRole("code");
+	assert.ok(code.textContent.includes(before));
+	assert.ok(code.textContent.includes("if (i < n) {"));
+	assert.ok(!group.queryByText("Avant"));
+	await page.user.click(group.getByRole("button", { name: "Avant / après", pressed: false }));
+	assert.ok(group.getByRole("button", { name: "Avant / après", pressed: true }));
 	assert.ok(group.getByText("Avant"));
 	assert.ok(group.getByText("Après"));
 	const snippets = group.getAllByRole("code");
@@ -157,12 +304,21 @@ it("shows selectable code and text only for the relevant choices, outside the vo
 		[before, after],
 	);
 	await page.user.click(snippets[1]);
-	await page.user.click(page.screen.getByText("Enregistrer"));
+	const text = within(page.screen.getByRole("group", { name: "Texte" }));
+	assert.ok(text.getByRole("button", { name: "Différences", pressed: true }));
+	assert.ok(!text.queryByText("Avant"));
+	await page.user.click(text.getByRole("button", { name: "Avant / après" }));
+	await page.user.click(text.getByText("Enregistrer"));
 	assert.deepEqual(replies, []);
 	assert.equal(page.screen.getAllByText("Avant").length, 2);
-	assert.equal(page.screen.queryByRole("img"), null);
-	await page.user.click(group.getByRole("button", { name: "Accolades" }));
-	assert.deepEqual(replies, [{ text: "Accolades" }]);
+	assert.ok(!text.queryByRole("code") && !page.screen.queryByRole("img"));
+	await page.user.click(diff);
+	assert.ok(group.getByRole("code"));
+	assert.ok(text.getByRole("button", { name: "Avant / après", pressed: true }));
+	assert.ok(!page.screen.queryByRole("radio", { checked: true }));
+	await pick("Accolades");
+	await page.user.click(submit("Valider"));
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["Accolades"], text: "Accolades" }]);
 });
 
 it("opens just one option's image pair without submitting or modifying a multi-selection", async () => {
@@ -172,9 +328,9 @@ it("opens just one option's image pair without submitting or modifying a multi-s
 		{ label: "Recolor", comparison: { kind: "image" as const, before: logo, after } },
 	];
 	render({ input: { ...input, options, multi: true }, compact: false });
-	await page.user.click(await page.screen.findByRole("checkbox", { name: "Recolor" }));
-	await page.user.type(page.screen.getByRole("textbox"), "On desktop");
-	assert.equal(page.screen.queryByRole("button", { name: "Compare images" }), null);
+	await pick("Recolor", "checkbox");
+	await page.user.type(editor(), "On desktop");
+	assert.ok(!page.screen.queryByRole("button", { name: "Compare images" }));
 	for (const name of [logo.alt, after.alt]) {
 		await page.user.click(page.screen.getByRole("img", { name }));
 		const modal = within(page.screen.getByRole("dialog"));
@@ -187,8 +343,10 @@ it("opens just one option's image pair without submitting or modifying a multi-s
 		await page.user.click(modal.getByRole("button", { name: "Close" }));
 	}
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
-	assert.deepEqual(replies, [{ text: "Recolor\nOn desktop" }]);
+	await page.user.click(submit("Confirm · 1 choice"));
+	assert.deepEqual(replies, [
+		{ kind: "selection", selected: ["Recolor"], note: "On desktop", text: "Recolor\nOn desktop" },
+	]);
 });
 
 it("opens a single image without navigation or voting, then sends only the label", async () => {
@@ -197,51 +355,81 @@ it("opens a single image without navigation or voting, then sends only the label
 	await page.user.click(thumb);
 	const modal = within(page.screen.getByRole("dialog", { name: "Image gallery" }));
 	assert.equal(modal.getByRole("img", { name: logo.alt }).getAttribute("src"), logo.src);
-	assert.equal(modal.getAllByRole("button").length, 1);
+	assert.ok(!modal.queryByRole("button", { name: /Next image|Previous image/ }));
+	const zoom = modal.getByRole("button", { name: "Zoom in" });
+	const out = modal.getByRole("button", { name: "Zoom out" });
+	const fit = modal.getByRole("button", { name: "Fit" });
+	assert.ok(out.matches(":disabled") && fit.matches(":disabled"));
+	await page.user.click(zoom);
+	assert.ok(modal.getByText("150%"));
+	await page.user.keyboard("+");
+	assert.ok(modal.getByText("200%"));
+	await page.user.click(out);
+	assert.ok(modal.getByText("150%"));
+	await page.user.click(fit);
+	assert.ok(modal.getByText("100%"));
 	await page.user.click(modal.getByRole("button", { name: "Close" }));
-	assert.equal(page.screen.queryByRole("dialog"), null);
+	assert.ok(!page.screen.queryByRole("dialog"));
+	assert.ok(submit().disabled);
+	await pick("Logo");
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Logo" }));
-	assert.deepEqual(replies, [{ text: "Logo" }]);
+	await page.user.click(submit());
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["Logo"], text: "Logo" }]);
 });
 
 it("opens the clicked Inbox image and cycles only through illustrated choices without losing the draft", async () => {
 	const option = (label: string) => ({ label, image: { ...logo, alt: `Preview ${label}` } });
 	render({
 		compact: false,
-		input: { ...input, options: [option("Blue"), { label: "Other" }, option("Sky"), option("Night")] },
+		input: {
+			...input,
+			options: [option("Blue"), { label: "Other" }, { ...option("Sky"), recommendation }, option("Night")],
+		},
 	});
-	await page.user.type(await page.screen.findByRole("textbox"), "My reply");
+	await page.user.click(await page.screen.findByRole("radio", { name: "Another option" }));
+	await page.user.type(editor(), "My reply");
 	await page.user.click(page.screen.getByRole("img", { name: "Preview Sky" }));
 	const modal = within(page.screen.getByRole("dialog"));
 	const check = (name: string, number: number) => {
 		assert.equal(modal.getByRole("img").getAttribute("alt"), `Preview ${name}`);
 		assert.ok(modal.getByText(`${number} / 3`));
+		assert.equal(modal.getByRole("button", { current: true }).title, name);
 	};
 	check("Sky", 2);
+	assert.ok(modal.getByText(/Recommended option/));
+	assert.ok(page.screen.getByRole("dialog").textContent.includes(recommendation));
+	await page.user.click(modal.getByRole("button", { name: "Zoom in" }));
+	assert.ok(modal.getByText("150%"));
 	await page.user.click(modal.getByRole("button", { name: "Next image" }));
 	check("Night", 3);
+	assert.ok(modal.getByText("100%"));
+	assert.ok(!page.screen.getByRole("dialog").textContent.includes(recommendation));
 	await page.user.keyboard("{ArrowRight}");
 	check("Blue", 1);
 	await page.user.keyboard("{ArrowLeft}");
+	check("Night", 3);
+	await page.user.click(modal.getByTitle("Blue"));
+	check("Blue", 1);
+	await page.user.click(modal.getByRole("button", { name: "Previous image" }));
 	check("Night", 3);
 	fireEvent.error(modal.getByRole("img"));
 	await modal.findByText(/Preview unavailable: Preview Night/);
 	await page.user.click(modal.getByRole("button", { name: "Previous image" }));
 	check("Sky", 2);
 	await page.user.click(modal.getByRole("button", { name: "Close" }));
-	assert.ok(page.screen.getByDisplayValue("My reply"));
+	assert.ok(page.screen.getByRole("radio", { name: "Another option", checked: true }));
+	assert.equal(editor().value, "My reply");
 	assert.deepEqual(replies, []);
 });
 
 it("keeps multi-selection independent of zoom, even alongside plain options", async () => {
 	render({ input: { ...visual, multi: true }, compact: false });
-	await page.user.click(await page.screen.findByRole("checkbox", { name: "No logo" }));
+	await pick("No logo", "checkbox");
 	await page.user.click(page.screen.getByRole("img"));
 	await page.user.click(page.screen.getByRole("button", { name: "Close" }));
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
-	assert.deepEqual(replies, [{ text: "No logo" }]);
+	await page.user.click(submit("Confirm · 1 choice"));
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["No logo"], text: "No logo" }]);
 });
 
 it("keeps the option available if its preview fails", async () => {
@@ -249,8 +437,9 @@ it("keeps the option available if its preview fails", async () => {
 	const img = await page.screen.findByRole("img");
 	img.dispatchEvent(new Event("error"));
 	await page.screen.findByText(/Preview unavailable: The blue symbol/);
-	await page.user.click(page.screen.getByRole("button", { name: "Logo" }));
-	assert.deepEqual(replies, [{ text: "Logo" }]);
+	await pick("Logo");
+	await page.user.click(submit());
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["Logo"], text: "Logo" }]);
 });
 
 const recommendation = "The symbol is easy to recognize on mobile.";
@@ -258,81 +447,124 @@ const advised = { ...visual, options: [{ label: "No logo" }, { label: "Logo", im
 
 it("marks only the preferred choice without changing order or sending the advice", async () => {
 	render({ input: advised });
-	const badge = await page.screen.findByText("Recommended");
-	const pick = page.screen.getByRole("button", { name: /Logo\s*Recommended\s*The symbol is easy/ });
-	assert.ok(pick.contains(badge));
-	assert.equal(page.screen.getAllByRole("button")[0].textContent, "No logo");
+	const badge = await page.screen.findByText(/^Recommended/);
+	const option = page.screen.getByRole("radio", { name: "Logo", description: /The symbol is easy/, checked: false });
+	assert.ok(option.closest("label")?.contains(badge));
+	assert.deepEqual(
+		Array.from(document.querySelectorAll<HTMLInputElement>("[data-ask-option]"), (box) => box.value),
+		["No logo", "Logo"],
+	);
 	await page.user.click(page.screen.getByRole("img"));
 	await page.user.click(page.screen.getByRole("button", { name: "Close" }));
 	assert.deepEqual(replies, []);
 	await page.user.click(badge);
-	assert.deepEqual(replies, [{ text: "Logo" }]);
+	assert.ok(option.matches(":checked"));
+	assert.deepEqual(replies, []);
+	await page.user.click(submit());
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["Logo"], text: "Logo" }]);
 });
 
 it("does not preselect or submit a recommendation in multi mode", async () => {
 	render({ input: { ...advised, multi: true }, compact: false });
-	await page.screen.findByRole("checkbox", { name: /Logo\s*Recommended/, checked: false });
-	assert.ok(page.screen.getByRole("button", { name: "Confirm" }).hasAttribute("disabled"));
-	await page.user.click(page.screen.getByRole("checkbox", { name: "No logo" }));
-	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
-	assert.deepEqual(replies, [{ text: "No logo" }]);
+	await page.screen.findByRole("checkbox", { name: "Logo", description: /Recommended/, checked: false });
+	assert.ok(submit().disabled);
+	await pick("No logo", "checkbox");
+	await page.user.click(submit("Confirm · 1 choice"));
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["No logo"], text: "No logo" }]);
 });
 
-it("attaches a qualification to a single illustrated option only on confirmation", async () => {
+it("keeps notes per choice, separate from the custom reply, and submits only the active one with Cmd+Enter", async () => {
 	render({ input: advised });
-	await page.user.click(await page.screen.findByRole("button", { name: "Add a note to: Logo" }));
-	const field = page.screen.getByRole("textbox");
-	assert.equal(document.activeElement, field);
-	await page.user.keyboard("   {Enter}");
-	await page.user.click(page.screen.getByRole("button", { name: "No logo" }));
+	const other = await page.screen.findByRole("radio", { name: "Another option" });
+	await page.user.click(other);
+	await page.user.type(editor(), "Use a photo");
+	await pick("Logo");
+	assert.ok(!page.screen.queryByRole("textbox"));
+	const opener = page.screen.getByRole("button", { name: "Add a note to: Logo" });
+	assert.ok(opener.matches("[data-ask-note]") && !opener.closest("fieldset"));
+	await page.user.click(opener);
+	assert.ok(document.activeElement === editor());
+	await page.user.keyboard("With the memo title{Enter}in blue");
+	await pick("No logo");
+	await page.user.click(page.screen.getByRole("button", { name: "Add a note to: No logo" }));
+	assert.equal(editor().value, "");
+	await page.user.keyboard("Just the title");
+	await page.user.click(other);
+	assert.equal(editor().value, "Use a photo");
+	await pick("Logo");
+	assert.equal(editor().value, "With the memo title\nin blue");
 	assert.deepEqual(replies, []);
-	await page.user.type(field, "With the memo title{Enter}");
-	assert.deepEqual(replies, [{ text: "Logo\nNote: With the memo title" }]);
+	await page.user.click(editor());
+	await page.user.keyboard("{Meta>}{Enter}{/Meta}");
+	assert.deepEqual(replies, [
+		{
+			kind: "selection",
+			selected: ["Logo"],
+			note: "With the memo title\nin blue",
+			text: "Logo\nNote: With the memo title\nin blue",
+		},
+	]);
 });
 
-it("cancels a qualification without losing an existing free reply or voting", async () => {
+it("closes an empty note with Escape and keeps the selected option", async () => {
 	render();
-	await page.user.type(await page.screen.findByRole("textbox"), "Audio");
-	const opener = page.screen.getByRole("button", { name: "Add a note to: Note" });
-	await page.user.click(opener);
-	await page.user.keyboard("One page{Escape}");
-	assert.equal(document.activeElement, opener);
-	assert.ok(page.screen.getByDisplayValue("Audio"));
+	await pick("Note");
+	const opener = () => page.screen.getByRole("button", { name: "Add a note to: Note" });
+	await page.user.click(opener());
+	assert.ok(document.activeElement === editor());
+	await page.user.keyboard("{Escape}");
+	assert.ok(document.activeElement === opener());
+	assert.ok(!page.screen.queryByRole("textbox"));
+	assert.ok(page.screen.getByRole("radio", { name: "Note", checked: true }));
 	assert.deepEqual(replies, []);
+	await page.user.click(opener());
+	await page.user.keyboard("    ");
+	await page.user.click(submit());
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["Note"], text: "Note" }]);
 });
 
 it("requests new options without sending the checked items, declining or losing drafts on cancel", async () => {
-	render({ input: { ...input, multi: true } });
-	const box = await page.screen.findByRole("checkbox", { name: /^Note/ });
-	await page.user.click(box);
-	await page.user.type(page.screen.getByRole("textbox"), "PDF");
-	const opener = page.screen.getByRole("button", { name: "Suggest other options" });
-	await page.user.click(opener);
+	let declined = false;
+	render({
+		input: { ...input, multi: true },
+		decline: async () => {
+			declined = true;
+		},
+	});
+	await pick("Note", "checkbox");
+	await page.user.type(editor(), "PDF");
+	const opener = () => page.screen.getByRole("button", { name: "Suggest other options" });
+	await page.user.click(opener());
+	assert.ok(document.activeElement === editor());
+	assert.equal(editor().value, "");
+	assert.ok(!page.screen.queryByRole("button", { name: "Show summary" }));
 	await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
-	assert.equal(document.activeElement, opener);
-	assert.ok(page.screen.getByDisplayValue("PDF"));
-	assert.equal((box as HTMLInputElement).checked, true);
-	await page.user.click(opener);
-	await page.user.keyboard("Shorter");
+	assert.ok(document.activeElement === opener());
+	assert.equal(editor().value, "PDF");
+	assert.ok(page.screen.getByRole("checkbox", { name: "Note", checked: true }));
+	await page.user.click(opener());
+	await page.user.keyboard("Shorter{Enter}");
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Ask" }));
-	assert.deepEqual(replies, [{ text: "Please suggest other options.\nShorter", alternatives: true }]);
+	await page.user.click(submit("Ask"));
+	assert.ok(!declined);
+	assert.deepEqual(replies, [
+		{ kind: "alternatives", text: "Please suggest other options.\nShorter", alternatives: true, note: "Shorter" },
+	]);
 });
 
 it("does not require a reason to request alternatives", async () => {
 	render({ compact: false });
 	await page.user.click(await page.screen.findByRole("button", { name: "Suggest other options" }));
 	assert.deepEqual(replies, []);
-	await page.user.keyboard("{Enter}");
-	assert.deepEqual(replies, [{ text: "Please suggest other options.", alternatives: true }]);
+	await page.user.keyboard("{Control>}{Enter}{/Control}");
+	assert.deepEqual(replies, [{ kind: "alternatives", text: "Please suggest other options.", alternatives: true }]);
 });
 
 it("does not offer comparison or alternatives for a free-text prompt", async () => {
 	render({ input: { ...input, options: [] } });
 	await page.screen.findByRole("textbox");
-	assert.equal(
-		page.screen.queryByRole("button", { name: /Suggest other options|Compare images|Add a note to/ }),
-		null,
+	assert.ok(
+		!page.screen.queryByRole("button", { name: /Suggest other options|Compare images|Add a note to|Show summary/ }),
 	);
 });
 
@@ -353,28 +585,33 @@ it("compares distinct images with shared zoom, a split and reset, without voting
 	const zoom = modal.getByRole("slider", { name: "Synchronized zoom" });
 	fireEvent.change(zoom, { target: { value: "250" } });
 	for (const img of modal.getAllByRole("img")) assert.match(img.style.transform, /scale\(2.5\)/);
-	assert.equal(modal.queryByText(/before|after/i), null);
+	assert.ok(!modal.queryByText(/before|after/i));
 	await page.user.click(modal.getByRole("button", { name: "Overlay" }));
 	fireEvent.change(modal.getByRole("slider", { name: "Image divider" }), { target: { value: "35" } });
 	assert.match(modal.getAllByRole("img")[1].parentElement?.style.clipPath ?? "", /35%/);
 	await page.user.click(modal.getByRole("button", { name: "Reset" }));
 	assert.equal((zoom as HTMLInputElement).value, "100");
 	await page.user.click(modal.getByRole("button", { name: "Close" }));
-	assert.equal(page.screen.queryByRole("dialog"), null);
+	assert.ok(!page.screen.queryByRole("dialog"));
 	assert.deepEqual(replies, []);
-	await page.user.click(page.screen.getByRole("button", { name: "Confirm" }));
-	assert.deepEqual(replies, [{ text: "Sky" }]);
+	await page.user.click(submit("Confirm · 1 choice"));
+	assert.deepEqual(replies, [{ kind: "selection", selected: ["Sky"], text: "Sky" }]);
 });
 
 it("switches to French without changing the options or dropping a note in progress", async () => {
 	render({ input: advised });
-	await page.user.click(await page.screen.findByRole("button", { name: "Add a note to: Logo" }));
+	await pick("Logo");
+	await page.user.click(page.screen.getByRole("button", { name: "Add a note to: Logo" }));
 	await page.user.keyboard("En bleu");
 	page.behavior.setLanguage("fr-CA");
-	await page.screen.findByText("Mon conseil");
-	assert.ok(page.screen.getByRole("button", { name: "Préciser mon choix : Logo" }));
-	await page.user.click(page.screen.getByRole("button", { name: "Envoyer" }));
-	assert.deepEqual(replies, [{ text: "Logo\nPrécision : En bleu" }]);
+	await page.screen.findByText(/^Mon conseil/);
+	assert.ok(page.screen.getByRole("radio", { name: "Autre réponse" }));
+	assert.ok(page.screen.getByRole("radio", { name: "Logo", checked: true }));
+	assert.equal(editor().value, "En bleu");
+	await page.user.click(submit("Valider"));
+	assert.deepEqual(replies, [
+		{ kind: "selection", selected: ["Logo"], note: "En bleu", text: "Logo\nPrécision : En bleu" },
+	]);
 });
 
 it("uses French controls for previews and asks for alternatives in French", async () => {
@@ -383,7 +620,14 @@ it("uses French controls for previews and asks for alternatives in French", asyn
 	await page.user.click(await page.screen.findByRole("button", { name: /^Agrandir l’aperçu : Logo/ }));
 	const modal = within(page.screen.getByRole("dialog", { name: "Galerie d’images" }));
 	await page.user.click(modal.getByRole("button", { name: "Fermer" }));
-	await page.user.click(page.screen.getByRole("button", { name: "Propose-moi autre chose" }));
-	await page.user.keyboard("{Enter}");
-	assert.deepEqual(replies, [{ text: "Propose-moi autre chose.", alternatives: true }]);
+	await pick("Logo");
+	await page.user.click(page.screen.getByRole("button", { name: "Préciser mon choix : Logo" }));
+	await page.user.keyboard("En bleu");
+	const suggest = () => page.screen.getByRole("button", { name: "Propose-moi autre chose" });
+	await page.user.click(suggest());
+	await page.user.click(page.screen.getByRole("button", { name: "Annuler" }));
+	assert.equal(editor().value, "En bleu");
+	await page.user.click(suggest());
+	await page.user.click(submit("Demander"));
+	assert.deepEqual(replies, [{ kind: "alternatives", text: "Propose-moi autre chose.", alternatives: true }]);
 });

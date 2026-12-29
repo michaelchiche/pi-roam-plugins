@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
-- Une réponse par ligne, même avec plusieurs aperçus. Les vignettes passent au-dessus du texte dans les panneaux étroits.
+- Sélection puis validation explicite, y compris pour un choix simple. En sélection multiple, récapitulatif dépliable et au moins un choix requis.
+- Brouillons par demande et précision par option, conservés en mémoire entre deux visites.
+- Galerie avec miniatures et zoom, explications facultatives et différences de code ou de texte dans la carte.
+- Contrat v6 : `kind`, `selected` et `note` distinguent les intentions sans découper `text`. Lecture des anciennes cartes et réponses conservée.
 - Exemple « Avant / Après » facultatif par proposition lorsque la comparaison est utile (code copiable, texte ou paire d’images). Les anciennes cartes restent lisibles sans comparaison ajoutée.
 - Précision sur un choix simple, annulable sans perdre le brouillon libre.
 - Demande de nouvelles pistes avec motif facultatif et signal `alternatives` distinct du refus.

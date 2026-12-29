@@ -74,6 +74,54 @@ it("preserves v4 cards without inferring a comparison from separate images", () 
 });
 
 const change = { kind: "code", before: "if (ok) save();", after: "if (ok) {\n  save();\n}" };
+it("accepts one or two bounded explanations without inventing any for v5 cards", () => {
+	const old = { ...input, options: [{ label: "Style", comparison: change }] };
+	assert.deepEqual(ChoiceRequest.inputAt(old, 5), old);
+	const historic = { text: "Note\nDiaporama" };
+	assert.deepEqual(ChoiceRequest.answerAt(historic, 5), historic);
+	const check = (questions: unknown) => ChoiceRequest.inputAt({ ...input, options: [{ label: "Memo", questions }] });
+	const qa = { question: "How long?", answer: "One page." };
+	check([qa]);
+	check([qa, { question: "Printed?", answer: "Yes." }]);
+	for (const bad of [
+		[],
+		[qa, qa, qa],
+		[{ ...qa, question: " " }],
+		[{ ...qa, answer: "\t" }],
+		[{ ...qa, question: "?".repeat(121) }],
+		[{ ...qa, answer: "!".repeat(601) }],
+	])
+		assert.throws(() => check(bad));
+});
+
+it("distinguishes identical text and validates selections at the server boundary", () => {
+	const multi = { ...input, multi: true };
+	const both = { kind: "selection", selected: ["Note", "Diaporama"], text: "Note\nDiaporama" };
+	const noted = { ...both, selected: ["Note"], note: "Diaporama" };
+	const check = (reply: unknown) => ChoiceRequest.validateAnswer(multi, ChoiceRequest.answerAt(reply));
+	check(both);
+	check(noted);
+	assert.notDeepEqual(ChoiceRequest.answerAt(both), ChoiceRequest.answerAt(noted));
+	check({ kind: "alternatives", alternatives: true, text: "Please suggest other options." });
+	for (const bad of [
+		{ text: "note only" },
+		{ kind: "custom", text: "memo" },
+		{ kind: "selection", text: "Note" },
+		{ ...noted, selected: [] },
+		{ ...both, selected: ["Diaporama", "Note"] },
+		{ ...both, selected: ["Note", "Note"] },
+		{ ...both, selected: ["Unknown"] },
+		{ ...both, alternatives: true },
+		{ ...noted, text: "Something else" },
+		{ ...noted, kind: "custom" },
+	])
+		assert.throws(() => check(bad));
+	assert.throws(() => ChoiceRequest.validateAnswer(input, both));
+	ChoiceRequest.validateAnswer(input, { ...noted, text: "Note\nPrécision : Diaporama" });
+	ChoiceRequest.validateAnswer(input, { ...noted, text: "Note\nNote: Diaporama" });
+	ChoiceRequest.validateAnswer({ ...multi, options: [] }, { kind: "custom", text: "memo" });
+});
+
 it("requires two nonblank, bounded examples of the same kind and only inline images", () => {
 	const check = (comparison: unknown) =>
 		ChoiceRequest.inputAt({ ...input, options: [{ label: "Style", comparison }] });
@@ -265,7 +313,12 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 	const illustrated = {
 		...input,
 		options: [
-			{ label: "Note", image: preview, recommendation },
+			{
+				label: "Note",
+				image: preview,
+				recommendation,
+				questions: [{ question: "Combien de pages ?", answer: "Une seule." }],
+			},
 			{ label: "Diaporama", comparison: { kind: "text", before: "OK", after: "Présenter" } },
 		],
 	};
@@ -322,6 +375,21 @@ it("offers the seeded tool, places the request in the Inbox and returns only its
 	);
 	assert.match(harness.sections().get("satochiche_choices") ?? "", /alternatives is true.*different options/);
 
+	const extra = await run(
+		`return await tools.satochiche__ask__tools__ask(${JSON.stringify({ ...illustrated, multi: true })})`,
+	);
+	const mixed = { kind: "selection", selected: ["Note"], note: "Diaporama", text: "Note\nDiaporama" };
+	await server.host.root(
+		async (ctx) => {
+			const card = await ctx.get(Request, { request: extra.request });
+			assert.ok(card.answer);
+			await assert.rejects(card.answer({ answer: { kind: "custom", text: "Not a choice" } }, ctx));
+			assert.equal((await card.answer({ answer: mixed }, ctx))?.kind, "resolved");
+		},
+		context,
+		{ principal },
+	);
+	assert.deepEqual(await run(`return await tools.satochiche__ask__tools__read({request:"${extra.request}"})`), mixed);
 	// A local override replaces the inherited preferences, without losing past answers.
 	const local = await things.make(
 		{ ...where, kind: Tools.name, name: "Lecture seule", input: { disabled: ["ask", "manage"] } },

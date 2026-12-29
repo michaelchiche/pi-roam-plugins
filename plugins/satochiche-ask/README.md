@@ -12,6 +12,7 @@ return await tools.satochiche__ask__tools__ask({
     {
       label: "Memo",
       description: "One page to share",
+      questions: [{ question: "Can we include details?", answer: "Yes, add links to the supporting documents." }],
       recommendation: "Anyone who misses the meeting can read it without a presenter."
     },
     { label: "Slides", description: "A presentation for the meeting" }
@@ -21,14 +22,16 @@ return await tools.satochiche__ask__tools__ask({
 
 Write the card in the person’s language. For any nonempty list, mark exactly one option with `recommendation`, even in multiple-choice mode. Explain your preference in one short sentence (up to 180 characters). The **Recommended** badge and reason don’t change the order, select an answer or become part of the label. Older cards without a recommendation still work.
 
-The call returns a receipt, **not an answer**. Don’t repeat the options or poll. Once the matching status message says `resolved`, call `tools.satochiche__ask__tools__read({request})` with the request ID to get `{text, alternatives?}`.
+The call returns a receipt, **not an answer**. Don’t repeat the options or poll. Once the matching status message says `resolved`, call `tools.satochiche__ask__tools__read({request})` with the request ID to get `{text, kind?, selected?, note?, alternatives?}`.
 
 ## Reply to a card
 
-- Click a choice to send its label immediately. To qualify your choice, click the speech bubble instead. Type your note, then press Enter or **Send** to send both the label and note.
-- With `multi: true`, check one or more options and optionally add text, then click **Confirm**. The reply contains the selected labels in display order, followed by any typed text, one per line. Use `options: []` for a text-only question.
+- Select a card, then **Confirm**. Choose **Add a note** to qualify it or **Another option** for your own answer. Notes stay with their respective choices. Enter inserts a line break; Ctrl/Cmd+Enter submits the active editor. Reloading the whole page clears drafts; switching cards and rotating the device keep them in memory.
+- With `multi: true`, check at least one choice. The summary shows exactly what will be sent. Unchecking the last choice keeps the note but disables confirmation. Use `options: []` for a text-only question.
+- Read `kind` (`selection`, `custom`, or `alternatives`). For a selection, `selected` contains only the labels in display order. `note` is separate. Never infer choices by splitting `text`: older replies may have this field alone.
+- Optionally include one or two `questions` on a choice (120 characters per question, 600 per answer). Use concrete questions and factual answers; don't repeat the description. Reading them does not select the option.
 - **Suggest other options** opens an optional reason field. **Ask** sends a request for alternatives without sending checked choices. If `alternatives` is true in the result, no decision was made. Offer a fresh set of options based on the feedback if `ask` is available. **Decline** closes the request without asking for more options.
-- **Cancel** or Escape in the note or reason field restores the original draft and selection without sending them.
+- **Cancel** or Escape in the reason field restores the original draft and selection. Escape closes an empty note.
 
 ## Show what one option changes
 
@@ -46,13 +49,13 @@ const option = {
 }
 ```
 
-Use `kind: "code"` or `"text"` with two short, distinct strings (1–1,200 characters each, no Markdown fences). For a visual change use `kind: "image"` with two different `{src, alt}` previews under the same image limits as below. Use `comparison` **instead of** `image` on that option. Selecting text or opening a pair doesn't vote. The examples aren't part of the reply. Existing cards keep their original content.
+Use `kind: "code"` or `"text"` with two short, distinct strings (1–1,200 characters each, no Markdown fences). For a visual change use `kind: "image"` with two different `{src, alt}` previews under the same image limits as below. Use `comparison` **instead of** `image` on that option. Switch between highlighted **Differences** and **Before / after**. Selecting text or opening a pair doesn't vote. The examples aren't part of the reply. Existing cards keep their original content.
 
 ## Compare images
 
-Each choice has its own row. A single preview sits beside the answer when space permits and above it in narrower panes. Before and after examples appear together under their answer and stack in narrow panes. Click either image of a pair to compare just those two versions.
+Each choice has its own row. A compact preview sits beside the answer. Before and after examples appear together under their answer and stack in narrow panes. Click either image of a pair to compare just those two versions.
 
-Click an independent preview to enlarge it **without voting**. Use the arrows, Left/Right keys or a horizontal swipe to cycle through the illustrated options. With two or more independent previews, choose **Compare images** for side-by-side or **Overlay** views. Pick A and B if there are more than two images. Zoom (100–600%) and pan affect both images. Drag an image to pan, or focus a button and use the arrow keys. Drag the divider or use its slider to adjust the split. **Close** or Escape returns to the card with your draft intact.
+Click an independent preview to enlarge it **without voting**. Use thumbnails, the arrows, Left/Right keys or a horizontal swipe at fit size to cycle through the illustrated options. Zoom up to 400% and drag to inspect details. With two or more independent previews, choose **Compare images** for side-by-side or **Overlay** views. Pick A and B if there are more than two images. Zoom (100–600%) and pan affect both images. Drag an image to pan, or focus a button and use the arrow keys. Drag the divider or use its slider to adjust the split. **Close** or Escape returns to the card with your draft intact.
 
 ```js
 async function variant(path, label, alt) {
@@ -108,17 +111,18 @@ return await tools.satochiche__ask__tools__ask({
 })
 ```
 
-Dès que `options` contient un choix, renseigne `recommendation` sur **une seule** option, y compris en mode multiple. Explique en une courte phrase (180 caractères maximum), dans la langue de la personne, pourquoi tu préfères cette option pour son objectif. Le plugin affiche « Mon conseil » et la raison sans modifier l’ordre ni présélectionner de réponse. N’ajoute rien au libellé : seul celui-ci est envoyé quand la personne clique. Les anciennes cartes restent lisibles sans conseil.
+Dès que `options` contient un choix, renseigne `recommendation` sur **une seule** option, y compris en mode multiple. Explique en une courte phrase (180 caractères maximum), dans la langue de la personne, pourquoi tu préfères cette option pour son objectif. Le plugin affiche « Mon conseil » et la raison sans modifier l’ordre ni présélectionner de réponse. N’ajoute rien au libellé : il identifie le choix après validation. Les anciennes cartes restent lisibles sans conseil.
 
-Le reçu est immédiat. Ne répète pas la question et n’attends pas en boucle. Après le message de statut « resolved » associé à ce reçu, appelle `tools.satochiche__ask__tools__read({request})` pour lire `{text, alternatives?}`. Roam 1.10 n’inclut pas la réponse aux requêtes personnalisées dans le message de statut.
+Le reçu est immédiat. Ne répète pas la question et n’attends pas en boucle. Après le message de statut « resolved » associé à ce reçu, appelle `tools.satochiche__ask__tools__read({request})` pour lire `{text, kind?, selected?, note?, alternatives?}`. Roam 1.10 n’inclut pas la réponse aux requêtes personnalisées dans le message de statut.
 
 #### Préciser un choix ou relancer
 
-- Un clic sur le libellé envoie le choix immédiatement. La bulle à côté d’un choix simple ouvre plutôt un champ de précision. « Envoyer » ou Entrée transmet le libellé et la précision ensemble. Respecte cette nuance dans la suite.
+- Clique sur une carte, puis sur « Valider ». « Préciser » ouvre un champ pour ce choix. « Autre réponse » permet une réponse libre. Entrée insère une ligne, Ctrl/Cmd+Entrée envoie la réponse. Chaque choix garde sa précision en mémoire lorsque tu changes de carte ou tournes le téléphone, pas après rechargement complet de la page.
+- Si un point mérite une explication, ajoute `questions: [{ question: "Peut-on ajouter des détails ?", answer: "Oui, avec des liens vers les annexes." }]` à l’option. Une ou deux questions concrètes de 120 caractères maximum, réponses de 600 caractères maximum. Les déplier ne sélectionne rien.
 - « Propose-moi autre chose » ouvre une demande avec motif facultatif. « Demander » répond à la carte avec `alternatives: true` et un texte explicite, sans envoyer les choix cochés. Ce n’est ni une approbation ni un refus. Si `ask` est disponible, propose une nouvelle carte avec des pistes différentes, en tenant compte du motif. « Décliner » clôt la demande sans relance.
 - « Annuler » ou Échap dans le champ revient à la réponse initiale sans l’envoyer. Le brouillon libre et les cases cochées sont conservés.
 
-Avec `multi: true`, la personne peut combiner ses choix et une réponse libre. Les libellés, dans l’ordre proposé, puis le texte libre sont séparés par des sauts de ligne. Avec `options: []`, seule la saisie libre est proposée.
+Avec `multi: true`, coche au moins une option. Le récapitulatif est facultatif. Décocher la dernière case conserve la précision sans autoriser l’envoi. Le champ `kind` distingue `selection`, `custom` et `alternatives`. Lis `selected` (libellés dans l’ordre proposé) et `note` (précision ou motif) séparément. Ne déduis pas les choix des sauts de ligne de `text` : les anciennes réponses peuvent n’avoir que ce champ. Avec `options: []`, seule la saisie libre est proposée.
 
 ### Montrer ce que change une proposition
 
@@ -136,15 +140,15 @@ const option = {
 }
 ```
 
-Pour le code ou la rédaction, fournis deux chaînes distinctes de 1 à 1 200 caractères, sans balises Markdown (`kind: "code"` ou `"text"`). Le texte est copiable. Pour une évolution visuelle, utilise `kind: "image"` avec deux aperçus `{src, alt}` différents, soumis aux mêmes limites que ci-dessous. Renseigne `comparison` **à la place de** `image` pour cette option. Les exemples ne sont jamais envoyés dans la réponse. Les anciennes cartes gardent leur contenu.
+Pour le code ou la rédaction, fournis deux chaînes distinctes de 1 à 1 200 caractères, sans balises Markdown (`kind: "code"` ou `"text"`). Le texte est copiable. Bascule entre « Différences » (lignes et fragments surlignés) et « Avant / après ». Pour une évolution visuelle, utilise `kind: "image"` avec deux aperçus `{src, alt}` différents, soumis aux mêmes limites que ci-dessous. Renseigne `comparison` **à la place de** `image` pour cette option. Les exemples ne sont jamais envoyés dans la réponse. Les anciennes cartes gardent leur contenu.
 
 ### Comparer des images
 
-Chaque réponse occupe sa propre ligne. L’aperçu simple se place à côté du choix ou au-dessus si la place manque. Les exemples « Avant » et « Après » apparaissent sous leur choix et s’empilent dans un panneau étroit. Cliquer sur l’une des deux images ouvre la comparaison de cette paire uniquement.
+Chaque réponse occupe sa propre ligne. La miniature se place à côté du choix. Les exemples « Avant » et « Après » apparaissent sous leur choix et s’empilent dans un panneau étroit. Cliquer sur l’une des deux images ouvre la comparaison de cette paire uniquement.
 
 Pour des variantes indépendantes, montre chaque variante dans `options[].image` au lieu de la décrire uniquement. Dans l’Inbox comme dans la conversation, clique sur une image pour l’ouvrir en plein écran sans valider de choix. Les boutons, les touches ← et → ou un balayage horizontal permettent de parcourir en boucle les images de cette question, dans l’ordre des options. « Fermer » ou Échap revient à la carte en conservant le brouillon et les cases cochées.
 
-Le bouton du choix envoie le libellé. En mode multiple, coche les choix puis valide. On peut mêler images et options textuelles.
+Dans la galerie, les miniatures changent d’image. Zoome jusqu’à 400 % et fais glisser l’image pour l’explorer. À taille ajustée, le balayage change d’image. On peut mêler images et options textuelles.
 
 À partir de deux aperçus indépendants, « Comparer les images » ouvre une vue plein écran. Avec trois images ou plus, les menus A et B permettent de choisir la paire. Le zoom (100 à 600 %) et les déplacements sont synchronisés : fais glisser une image ou utilise les flèches depuis un bouton. En mode « Superposer », déplace la séparation directement sur l’image ou utilise le curseur. « Fermer » ou Échap revient à la carte sans envoyer de réponse.
 
