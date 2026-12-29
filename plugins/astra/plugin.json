@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "satochiche.astra",
+	"title": "Astra",
+	"version": "0.1.0",
+	"description": "Set GPT-6.3 Astra speed, work mode and response detail in each conversation.",
+	"requires": ["pi.sessions", "pi.transcript", "pi.harness", "pi.providers"]
+}
