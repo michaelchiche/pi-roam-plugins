@@ -56,7 +56,14 @@ it("keeps Fast independent from effort and preserves structured output", () => {
 	assert.equal(body.reasoning.summary, "auto");
 });
 // The real Durable generation loop and pi-ai Responses encoder/stream decoder. Only fetch is fake.
-async function run(t: TestContext, options: Options, answers: string[], provider = model.provider, maxTurns?: number) {
+async function run(
+	t: TestContext,
+	options: Options,
+	answers: string[],
+	provider = model.provider,
+	maxTurns?: number,
+	resetDuringRequest = false,
+) {
 	const sent: Record<string, unknown>[] = [];
 	const streams = openAIResponsesApi();
 	const models = createModels();
@@ -68,11 +75,18 @@ async function run(t: TestContext, options: Options, answers: string[], provider
 		chatApis: [model.api],
 		stream: streams.stream,
 		streamSimple: (m, c, opts) =>
-			streams.streamSimple(m, c, {
+			streams.streamSimple({ ...m, provider: "openai" }, c, {
 				...opts,
 				fetch: async (_url, request) => {
 					const text = answers[sent.length] ?? "overrun";
 					sent.push(JSON.parse(String(request?.body)));
+					if (resetDuringRequest) {
+						await conversation.commit(async (tx) => {
+							const settings = await tx.doc(Settings, conversation.id);
+							settings.revision++;
+							settings.options = { ...defaults };
+						}, ctx);
+					}
 					const item = {
 						id: `msg_${sent.length}`,
 						type: "message",
@@ -140,4 +154,15 @@ it("a provider change disarms both priority and continuations", async (t) => {
 	const sent = await run(t, { ...fast, mode: "persistent" }, [checkpoint], "previous");
 	assert.equal(sent.length, 1);
 	assert.equal(sent[0]?.service_tier, undefined);
+});
+
+it("reset disarms even an in-flight checkpoint", async (t) => {
+	const sent = await run(t, { ...defaults, mode: "persistent" }, [checkpoint], model.provider, undefined, true);
+	assert.equal(sent.length, 1);
+});
+it("does not delegate or resume under standard settings", async (t) => {
+	const sent = await run(t, defaults, [checkpoint]);
+	assert.equal(sent.length, 1);
+	assert.equal(sent[0]?.service_tier, undefined);
+	assert.doesNotMatch(JSON.stringify(sent[0]?.input), /Pi Ultra|Pi Persistent/);
 });

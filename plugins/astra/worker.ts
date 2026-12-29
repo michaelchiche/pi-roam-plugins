@@ -39,6 +39,7 @@ async function remaining(api: HookApi, ctx: Context) {
 	return Math.max(0, maxResumes - used);
 }
 
+const permit = astra.id("checkpoint");
 export const extension = defineExtension({
 	name: astra.id("generation"),
 	hooks: [
@@ -48,15 +49,26 @@ export const extension = defineExtension({
 				const saved = await api.snapshot(Settings, api.conversationId, ctx);
 				if (!saved || saved.provider !== model.provider) return;
 				const left = saved.options.mode === "persistent" ? await remaining(api, ctx) : 0;
-				return adjust(model, payload, saved.options, left);
+				const result = adjust(model, payload, saved.options, left);
+				if (left > 0 && result) await api.memo(permit, { provider: model.provider, revision: saved.revision }, ctx);
+				return result;
 			},
 			async onYield(answer, api, ctx) {
 				if (answer.model !== MODEL || answer.stopReason !== "stop") return;
 				const last = answer.content.at(-1);
 				if (last?.type !== "text" || last.text.trimEnd().split("\n").at(-1) !== checkpoint) return;
 				const saved = await api.snapshot(Settings, api.conversationId, ctx);
-				if (saved?.options.mode !== "persistent" || saved.provider !== answer.provider) return;
-				const model = api.models.getModel(answer.provider, answer.model);
+				// Pi uses the provider thing's ID for the request, but the underlying API's ID in replies.
+				const armed = await api.memo<{ provider: string; revision: number }>(permit, ctx);
+				if (
+					saved?.options.mode !== "persistent" ||
+					saved.provider !== armed?.provider ||
+					saved.revision !== armed.revision
+				)
+					return;
+				const selected = (await api.agent(ctx)).model;
+				if (selected?.provider !== saved.provider || selected.modelId !== MODEL) return;
+				const model = api.models.getModel(saved.provider, answer.model);
 				if (!model || !supported(model) || !(await remaining(api, ctx))) return;
 				return { kind: "continue", continue: resume };
 			},
