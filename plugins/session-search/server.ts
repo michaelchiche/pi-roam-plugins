@@ -15,11 +15,11 @@ import {
 	type Reference,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
-import type { SearchHit, SearchPlace } from "@earendil-works/pi-roam/v1/search";
+import type { SearchHit, SearchPlace, SearchQuery } from "@earendil-works/pi-roam/v1/search";
 import { ServerRuntime, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { candidates, ranked, readIndex } from "./index.server.ts";
 import { PrefixSearch } from "./own.ts";
-import { extraMatch } from "./prefix.ts";
+import { extraMatch, type IndexFormat } from "./prefix.ts";
 
 type Context = Ctx<PiRoamPrincipal>;
 export default defineFacet((host) => {
@@ -28,11 +28,10 @@ export default defineFacet((host) => {
 		(_params, _principal, { person }, self) => {
 			const runtime = self.registry(ServerRuntime);
 			return {
-				search: async ({ query, limit }, ctx) => {
-					const match = extraMatch(query);
-					if (!match) return [];
+				search: async (args, ctx) => {
+					ctx.abortSignal?.throwIfAborted();
 					const file = join(runtime.value.dataDir, "server", "search.sqlite");
-					return (await readIndex(file, (db) => search(db, match, limit, person, ctx))) ?? [];
+					return (await readIndex(file, (db, format) => search(db, format, args, person, ctx))) ?? [];
 				},
 			};
 		},
@@ -80,11 +79,13 @@ async function permitted(
 }
 async function search(
 	db: DatabaseSync,
-	match: string,
-	limit: number,
+	format: IndexFormat,
+	{ query, limit }: SearchQuery,
 	person: PersonId,
 	ctx: Context,
 ): Promise<SearchHit[]> {
+	const match = extraMatch(query, format);
+	if (!match) return [];
 	const ids = candidates(db, match);
 	const visible: SessionId[] = [];
 	for (let i = 0; i < ids.length; i += 16) {
@@ -94,7 +95,7 @@ async function search(
 		visible.push(...batch.filter((_, index) => allowed[index]));
 	}
 	ctx.abortSignal?.throwIfAborted();
-	const rows = ranked(db, match, visible, limit);
+	const rows = ranked(db, match, visible, limit, format);
 	const sessions = [...new Set(rows.map((r) => r.session))];
 	const places = new Map<SessionId, SearchPlace>();
 	for (let i = 0; i < sessions.length; i += 16) {
