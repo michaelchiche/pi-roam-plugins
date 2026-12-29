@@ -22,17 +22,22 @@ import { pluginFixture } from "./fixture.ts";
 
 it("selects and resets a conversation profile on desktop and phone", { skip: BROWSER_SKIP }, async (t) => {
 	const fixture = await pluginFixture(t);
-	// Substitute only the test provider's catalog labels in the isolated copy. No sign-in or model call.
+	// Use the test catalog and simulate one save conflict in the isolated copy. No sign-in or OpenAI call.
 	for (const [file, from, to] of [
 		["own.ts", "gpt-6.3-astra", "faux-thinking"],
 		["web.tsx", "OpenAI Codex", "Faux"],
+		[
+			"worker.ts",
+			"if (saved.revision !== next.revision)",
+			'if (next.options.detail === "high" || saved.revision !== next.revision)',
+		],
 	] as const) {
 		const path = join(fixture, file);
 		await writeFile(path, (await readFile(path, "utf8")).replace(from, to));
 	}
 	const page = await openPage(
 		{
-			plugins: [fixture],
+			plugins: [fixture, ...(process.env.ASTRA_FAVORITES ? [process.env.ASTRA_FAVORITES] : [])],
 			shipped: [TEST_MODEL_PROVIDER],
 			as: async (server, c) => person(server, { name: "Editor", in: [(await thingsStore(server.host, c)).pi] }, c),
 			viewport: DESKTOP,
@@ -44,7 +49,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	const by = await owner(server, ctx);
 	const store = await thingsStore(server.host, ctx);
 	const workspace = store.pi;
-	const provider = await testModelProvider(server, { workspace, by, script: ["ok"] }, ctx);
+	const provider = await testModelProvider(server, { workspace, by, script: ["Astra first reply"] }, ctx);
 	async function session(name: string, model: string) {
 		const id = await server.host.root(
 			async (c) =>
@@ -335,6 +340,67 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 		await checkFooter(false);
 	}
 
+	// The centered composer has a workspace but no session or conversation yet.
+	await b.size(DESKTOP);
+	const home = `/w/${workspace}?app=pi.coding.app`;
+	await page.open(home);
+	const chooseStart = async (model: string) => {
+		await b.settled("[data-coding-start-composer] [data-providers-model-trigger]");
+		await click("[data-providers-model-trigger]");
+		await b.settled("[data-providers-models]");
+		await click(`[data-providers-group="${provider}"] [data-providers-model="${model}"]`);
+		await b.wait(`document.querySelector('[data-providers-name]')?.innerText.includes('${model}')`);
+	};
+	await chooseStart("faux-thinking");
+	await b.settled("[data-coding-start-composer] [data-astra]");
+	await french();
+	await openMenu();
+	await radio("speed", "fast");
+	await radio("mode", "ultra");
+	await click("[data-astra-apply]");
+	await b.wait(closed);
+	assert.equal(await bar(), "Fast · Ultra (Max)");
+	await b.screenshot(join(SHOTS, "astra-start.png"));
+	await b.type("[data-message]", "First Astra turn");
+	await b.enter();
+	await b.wait(
+		`!document.querySelector('[data-coding-start-composer]') && document.querySelector('[data-astra]')?.innerText.includes('Ultra')`,
+	);
+	await b.wait(`document.body.innerText.includes('Astra first reply')`);
+	assert.equal(await b.evaluate(`document.querySelectorAll('[data-astra]').length`), 1);
+	assert.equal(await bar(), "Fast · Ultra (Max)");
+	await b.size(PHONE);
+	await page.open(home);
+	await chooseStart("faux-thinking");
+	await b.settled("[data-astra]");
+	assert.equal(await bar(), initial);
+	await openMenu();
+	await phoneShot("astra-start-phone.png");
+	await radio("speed", "fast");
+	await click("[data-astra-apply]");
+	await b.wait(closed);
+	assert.equal(await bar(), "Fast");
+	await chooseStart("faux-1");
+	assert.equal(await b.evaluate(`!!document.querySelector('[data-astra]')`), false);
+	await chooseStart("faux-thinking");
+	await b.settled("[data-astra]");
+	assert.equal(await bar(), initial);
+	// Fail before handover. The worker must not see the message and the editor must recover it.
+	await openMenu();
+	await toggleFormat(true);
+	await pick("detail", "high");
+	await click("[data-astra-apply]");
+	await b.wait(closed);
+	await b.type("[data-message]", "Not sent on conflict");
+	await click("[data-composer-send]");
+	await b.wait(
+		`!document.querySelector('[data-coding-start-composer]') && document.body.innerText.includes('Message not sent')`,
+	);
+	assert.equal(await b.evaluate(`document.body.innerText.includes('Astra first reply')`), false);
+	await page.open(home);
+	await b.wait(`document.querySelector('[data-message]')?.innerText.includes('Not sent on conflict')`);
+	await page.open(path);
+	await b.settled("[data-astra]");
 	// Participants can read the saved override, but cannot edit it. Pi renders
 	// the model and effort as plain text rather than picker buttons here.
 	await openMenu();

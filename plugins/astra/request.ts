@@ -1,4 +1,4 @@
-import { effortOverride, MODEL, type Options } from "./own.ts";
+import { effortOverride, isDefault, MODEL, type Options } from "./own.ts";
 
 type Target = { id: string; api: string; provider: string };
 export function supported(model: Target) {
@@ -27,7 +27,7 @@ function record(value: unknown): value is Record<string, unknown> {
 export function adjust(model: Target, body: unknown, options: Options, left = 0) {
 	if (!supported(model) || !record(body) || body.model !== MODEL || !Array.isArray(body.input)) return;
 	const { speed, mode, detail, summary } = options;
-	if (speed === "standard" && mode === "normal" && detail === "default" && summary === "default") return;
+	if (isDefault(options)) return;
 	const payload = { ...body };
 	if (speed === "fast") payload.service_tier = "priority";
 	if (detail !== "default") payload.text = { ...(record(body.text) ? body.text : {}), verbosity: detail };

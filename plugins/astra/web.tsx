@@ -11,41 +11,59 @@ import {
 	useMessages,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
-import { shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { type ModelPickerProps, shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 import s from "./astra.module.css";
 import { messages } from "./messages.ts";
 import { astra, Controls, defaults, effortOverride, MODEL, type Options, type State } from "./own.ts";
+import { installStart, Start } from "./start.tsx";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	installStart(host, selection);
 	self.contribute(Translations, messages.translations);
 	composerPart(self, { slot: "footer", part: astra.id("picker"), component: Picker });
 });
 type Params = { session: SessionId; conversation: ConversationKey };
-function Picker({ where: { session, conversation } }: ComposerButtonProps) {
-	if (!session || !conversation) return null;
+function Picker({ where }: ComposerButtonProps) {
+	const { session, conversation } = where;
+	const start = useContext(Start);
+	if (!session || !conversation)
+		return start ? (
+			<ButtonView
+				key={`${where.workspace}/${start.provider}`}
+				{...start}
+				locked={false}
+				pending={false}
+				starting={true}
+				save={async (next) => {
+					start.apply(next);
+					return undefined;
+				}}
+			/>
+		) : null;
 	return <Choice session={session} conversation={conversation} />;
 }
 function Choice(params: Params) {
 	const hold = useHeld(ConversationChoice, params, ["model", "archived"] as const);
 	const models = useSessionModels(params.session, "own");
 	if (hold.kind !== "ready" || hold.held.data.archived || models.kind !== "ready") return null;
-	const model = hold.held.data.model;
-	if (model?.model !== MODEL) return null;
-	const row = models.rows.find((entry) => entry.provider === model.provider);
-	if (!row || !["OpenAI", "OpenAI Codex"].includes(row.providerName)) return null;
-	const offered = row.models.find((entry) => entry.model === MODEL);
-	if (!offered) return null;
-	return (
+	const selected = selection({ value: hold.held.data.model, models: models.rows });
+	return selected ? (
 		<PickerButton
-			key={`${params.session}/${params.conversation}/${row.provider}`}
+			key={`${params.session}/${params.conversation}/${selected.provider}`}
 			params={params}
-			provider={row.provider}
-			tokens={offered.contextWindow}
-			level={shownChoice(models.rows, model).thinking}
+			{...selected}
 		/>
-	);
+	) : null;
+}
+function selection({ value: model, models }: ModelPickerProps) {
+	if (!models || model?.model !== MODEL) return;
+	const row = models.find((entry) => entry.provider === model.provider);
+	if (!row || !["OpenAI", "OpenAI Codex"].includes(row.providerName)) return;
+	const offered = row.models.find((entry) => entry.model === MODEL);
+	if (offered)
+		return { provider: row.provider, tokens: offered.contextWindow, level: shownChoice(models, model).thinking };
 }
 function effortLabel(level: ThinkingLevel) {
 	return level === "xhigh" ? "Extra High" : level.charAt(0).toUpperCase() + level.slice(1);
@@ -55,11 +73,31 @@ function PickerButton({ params, provider, ...model }: { params: Params; provider
 	const hold = useHeld(Controls, params, ["current"] as const);
 	const access = hold.kind === "ready" ? hold.held.can.configure : undefined;
 	const action = useAction(access);
-	const popup = usePopup();
-	const { t } = useMessages(messages);
+
 	if (hold.kind !== "ready") return null;
 	const current = hold.held.data.current;
 	const options = current.provider === provider ? current.options : defaults;
+	async function save(next: State) {
+		if (!access || action.pending) return "failed" as const;
+		const result = await action.run((ctx) => access.save(next, ctx));
+		if (result.kind !== "done") return "failed" as const;
+		if (result.value !== "ok") return "changed" as const;
+		return undefined;
+	}
+	return (
+		<ButtonView
+			{...model}
+			current={{ ...current, provider, options }}
+			locked={!access}
+			pending={action.pending}
+			save={save}
+		/>
+	);
+}
+function ButtonView({ current, save, ...model }: SettingsProps) {
+	const popup = usePopup();
+	const { t } = useMessages(messages);
+	const { options } = current;
 	// Only the saved, provider-matched profile owns the footer. Never use the popup draft here.
 	const override = effortOverride(options.mode);
 	const parts: string[] = [];
@@ -67,14 +105,6 @@ function PickerButton({ params, provider, ...model }: { params: Params; provider
 	if (override) parts.push(t("ultraLabel", effortLabel(override)));
 	else if (options.mode !== "normal") parts.push(t(options.mode));
 	const label = parts.join(" · ");
-	async function save(next: State) {
-		if (!access || action.pending) return "failed" as const;
-		const result = await action.run((ctx) => access.save(next, ctx));
-		if (result.kind !== "done") return "failed" as const;
-		if (result.value !== "ok") return "changed" as const;
-		popup.onOpenChange(false);
-		return undefined;
-	}
 	return (
 		<Popover.Root popup={popup}>
 			<Popover.Trigger
@@ -92,11 +122,13 @@ function PickerButton({ params, provider, ...model }: { params: Params; provider
 					<Popover.Popup data-astra-popup="" className={s.popup} aria-label={t("controls")}>
 						{popup.open && (
 							<Settings
-								current={{ ...current, provider, options }}
+								current={current}
 								{...model}
-								locked={!access}
-								pending={action.pending}
-								save={save}
+								save={async (next) => {
+									const error = await save(next);
+									if (!error) popup.onOpenChange(false);
+									return error;
+								}}
 							/>
 						)}
 					</Popover.Popup>
@@ -153,19 +185,14 @@ function Segments({
 	);
 }
 
-function Settings({
-	current,
-	tokens,
-	level,
-	locked,
-	pending,
-	save,
-}: ModelSettings & {
+type SettingsProps = ModelSettings & {
+	starting?: boolean;
 	current: State;
 	locked: boolean;
 	pending: boolean;
 	save: (next: State) => Promise<"failed" | "changed" | undefined>;
-}) {
+};
+function Settings({ current, tokens, level, locked, pending, save, starting }: SettingsProps) {
 	const { t } = useMessages(messages);
 	const [draft, set] = useState(current);
 	const [expanded, expand] = useState(false);
@@ -242,7 +269,7 @@ function Settings({
 				</div>
 			</div>
 			<div className={s.footer}>
-				<p>{t(locked ? "locked" : "info")}</p>
+				<p>{t(locked ? "locked" : starting ? "startInfo" : "info")}</p>
 				{problem || stale ? <p role="alert">{t(problem ?? "changed")}</p> : null}
 				{!locked && (
 					<div className={s.actions}>

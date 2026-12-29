@@ -55,6 +55,9 @@ const en = {
 		};
 		return `${response[detail]} · ${reasoning[summary]}`;
 	},
+	startPending: "Applying Astra settings before sending…",
+	startInfo: "For this new conversation only, starting with the first message.",
+	startFailed: "Astra settings could not be saved. Message not sent. Return to the new chat screen to retry.",
 	info: "For everyone in this conversation, starting with the next request.",
 	reset: "Reset",
 	apply: "Apply",
@@ -110,6 +113,10 @@ const fr: typeof en = {
 		};
 		return `${response[detail]} · ${reasoning[summary]}`;
 	},
+	startPending: "Application des réglages Astra avant l’envoi…",
+	startInfo: "Pour cette nouvelle discussion uniquement, dès le premier message.",
+	startFailed:
+		"Échec de l’enregistrement Astra. Message non envoyé. Reviens à l’écran de nouvelle discussion pour réessayer.",
 	info: "Pour tous dans cette discussion, dès la prochaine requête.",
 	reset: "Réinitialiser",
 	apply: "Appliquer",
