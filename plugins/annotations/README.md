@@ -57,4 +57,4 @@ L’annotation nécessite un compositeur de session et la prise en charge des pi
 
 Le nouveau fil conserve le modèle par défaut du parent uniquement si le fournisseur le propose encore. Sinon, le plugin choisit le premier modèle proposé par Pi (`firstOffered`), ou aucun modèle si la liste est vide. Si cette liste est inaccessible, Pi résout lui-même les réglages.
 
-Voir les [instructions communes](../visualizations/README.md) pour préparer les dépendances et installer le plugin. Dans ce dossier : `npm run check`, `npm test` puis `npm run test:page` (pages simulées du SDK, créations retardées ou refusées, annulation et reprise sans envoi).
+Voir les [instructions communes](../visualizations/README.md) pour préparer les dépendances et installer le plugin. Dans ce dossier : `npm run check`, `npm test` puis `npm run test:page` (composants dans Chromium sur un serveur réel du SDK, créations retardées ou refusées, annulation et reprise sans envoi).
