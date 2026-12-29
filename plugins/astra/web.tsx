@@ -1,11 +1,19 @@
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
-import { BoltIcon, Popover, useAction, useHeld, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
-import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import {
+	BoltIcon,
+	ChevronRightIcon,
+	Popover,
+	useAction,
+	useHeld,
+	useMessages,
+	usePopup,
+} from "@earendil-works/pi-roam/v1/web";
+import { shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useState } from "react";
+import { useId, useState } from "react";
 import s from "./astra.module.css";
 import { messages } from "./messages.ts";
 import { astra, Controls, defaults, MODEL, type Options, type State } from "./own.ts";
@@ -35,10 +43,12 @@ function Choice(params: Params) {
 			params={params}
 			provider={row.provider}
 			tokens={offered.contextWindow}
+			level={shownChoice(models.rows, model).thinking}
 		/>
 	);
 }
-function PickerButton({ params, provider, tokens }: { params: Params; provider: string; tokens: number }) {
+type ModelSettings = { tokens: number; level: ThinkingLevel };
+function PickerButton({ params, provider, ...model }: { params: Params; provider: string } & ModelSettings) {
 	const hold = useHeld(Controls, params, ["current"] as const);
 	const access = hold.kind === "ready" ? hold.held.can.configure : undefined;
 	const action = useAction(access);
@@ -74,7 +84,7 @@ function PickerButton({ params, provider, tokens }: { params: Params; provider: 
 						{popup.open && (
 							<Settings
 								current={{ ...current, provider, options }}
-								tokens={tokens}
+								{...model}
 								locked={!access}
 								pending={action.pending}
 								save={save}
@@ -92,77 +102,154 @@ const choices = {
 	detail: ["default", "low", "medium", "high"],
 	summary: ["default", "auto", "concise", "detailed", "none"],
 } as const satisfies { [K in keyof Options]: readonly Options[K][] };
+
+// A native radio group keeps arrow navigation, tab order and screen-reader state in sync.
+function Segments({
+	field,
+	options,
+	disabled,
+	change,
+}: {
+	field: "speed" | "mode";
+	options: Options;
+	disabled: boolean;
+	change: (patch: Partial<Options>) => void;
+}) {
+	const { t } = useMessages(messages);
+	const id = useId();
+	return (
+		<div className={s.group} data-setting={field}>
+			<strong id={id}>{t(field)}</strong>
+			<div className={s.segments} role="radiogroup" aria-labelledby={id}>
+				{choices[field].map((value) => (
+					<label key={value}>
+						<input
+							type="radio"
+							name={id}
+							data-astra-field={field}
+							disabled={disabled}
+							checked={value === options[field]}
+							value={value}
+							onMouseDown={(event) => event.stopPropagation()}
+							onChange={() => change({ [field]: value })}
+						/>
+						<span>
+							{value === "fast" && <BoltIcon aria-hidden="true" />}
+							{t(value)}
+						</span>
+					</label>
+				))}
+			</div>
+		</div>
+	);
+}
+
 function Settings({
 	current,
 	tokens,
+	level,
 	locked,
 	pending,
 	save,
-}: {
+}: ModelSettings & {
 	current: State;
-	tokens: number;
 	locked: boolean;
 	pending: boolean;
 	save: (next: State) => Promise<"failed" | "changed" | undefined>;
 }) {
 	const { t } = useMessages(messages);
 	const [draft, set] = useState(current);
+	const [expanded, expand] = useState(false);
+	const formatId = useId();
 	const [problem, report] = useState<"failed" | "changed">();
 	const stale = current.revision !== draft.revision;
 	const disabled = locked || pending || stale;
 	const { options } = draft;
+	const effort = level === "xhigh" ? "Extra High" : level.charAt(0).toUpperCase() + level.slice(1);
+	const overrides = options.mode === "ultra" && level !== "max";
+	const modeHelp = { normal: "normalHint", ultra: "parallel", persistent: "ongoing" } as const;
+	function change(patch: Partial<Options>) {
+		set((previous) => ({ ...previous, options: { ...previous.options, ...patch } }));
+	}
 	return (
-		<div data-astra-options="" className={s.panel}>
-			<strong>{t("title")}</strong>
-			<p>{t("window", tokens)}</p>
-			{(["speed", "mode", "detail", "summary"] as const).map((field) => (
-				<label key={field} className={s.row}>
-					{t(field)}
-					<select
-						data-astra-field={field}
-						// React bubbles through the portal to the composer’s keepFocus, which otherwise
-						// cancels the native select popup. Keep the browser’s default mouse action.
-						onMouseDown={(event) => event.stopPropagation()}
-						value={options[field]}
-						disabled={disabled}
-						onChange={(event) => set({ ...draft, options: { ...options, [field]: event.target.value } })}
-					>
-						{choices[field].map((value) => (
-							<option key={value} value={value}>
-								{t(value)}
-							</option>
-						))}
-					</select>
-				</label>
-			))}
-			<div className={s.notes} aria-live="polite">
-				{options.speed === "fast" && <p>{t("priority")}</p>}
-				{options.mode === "ultra" && <p>{t("parallel")}</p>}
-				{options.mode === "persistent" && <p>{t("ongoing")}</p>}
-				<p>{t(locked ? "locked" : "info")}</p>
+		<div className={s.panel} data-astra-options="">
+			<div className={s.header}>
+				<strong>{t("title")}</strong>
+				<span>{t("window", tokens)}</span>
 			</div>
-			{problem || stale ? <p role="alert">{t(problem ?? "changed")}</p> : null}
-			{!locked && (
-				<div className={s.actions}>
-					<Button
+			<div className={s.body}>
+				<Segments field="speed" options={options} disabled={disabled} change={change} />
+				<p aria-live="polite">{t(options.speed === "fast" ? "priority" : "standardHint")}</p>
+				<Segments field="mode" options={options} disabled={disabled} change={change} />
+				<p data-astra-effort="" aria-live="polite">
+					<strong>{t(overrides ? "override" : "effort", effort)}</strong> {t(modeHelp[options.mode])}
+				</p>
+				<div className={s.format}>
+					<button
 						type="button"
-						data-astra-reset=""
-						hierarchy="tertiary"
-						disabled={disabled}
-						onClick={() => set({ ...draft, options: defaults })}
+						data-astra-format=""
+						className={s.toggle}
+						aria-expanded={expanded}
+						aria-controls={formatId}
+						onClick={() => expand(!expanded)}
 					>
-						{t("reset")}
-					</Button>
-					<Button
-						type="button"
-						data-astra-apply=""
-						disabled={disabled}
-						onClick={async () => report(await save(draft))}
-					>
-						{t("apply")}
-					</Button>
+						<span>
+							<strong>{t("format")}</strong>
+							{!expanded && (
+								<span className={s.description}>{t("preview", options.detail, options.summary)}</span>
+							)}
+						</span>
+						<ChevronRightIcon aria-hidden="true" />
+					</button>
+					<div hidden={!expanded} id={formatId}>
+						{(["detail", "summary"] as const).map((field) => (
+							<label key={field} className={s.row}>
+								{t(field)}
+								<select
+									data-astra-field={field}
+									// React bubbles through the portal to the composer’s keepFocus, which otherwise
+									// cancels the native select popup. Keep the browser’s default mouse action.
+									onMouseDown={(event) => event.stopPropagation()}
+									disabled={disabled}
+									value={options[field]}
+									onChange={(event) => change({ [field]: event.target.value })}
+								>
+									{choices[field].map((value) => (
+										<option key={value} value={value}>
+											{t(value)}
+										</option>
+									))}
+								</select>
+							</label>
+						))}
+					</div>
 				</div>
-			)}
+			</div>
+			<div className={s.footer}>
+				<p>{t(locked ? "locked" : "info")}</p>
+				{problem || stale ? <p role="alert">{t(problem ?? "changed")}</p> : null}
+				{!locked && (
+					<div className={s.actions}>
+						<Button
+							type="button"
+							data-astra-reset=""
+							hierarchy="tertiary"
+							disabled={disabled}
+							onClick={() => change(defaults)}
+						>
+							{t("reset")}
+						</Button>
+						<Button
+							type="button"
+							data-astra-apply=""
+							disabled={disabled}
+							onClick={async () => report(await save(draft))}
+						>
+							{t("apply")}
+						</Button>
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }

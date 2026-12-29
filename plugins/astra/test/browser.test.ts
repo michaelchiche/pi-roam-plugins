@@ -65,15 +65,54 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 		await b.wait(`document.querySelector('[data-astra]')?.getAttribute('aria-label')?.includes('Réglages Astra')`);
 	};
 	const field = (key: string) => `document.querySelector('[data-astra-field="${key}"]')`;
-	// Warnings change the height. Let the popover re-anchor before clicking its next field.
-	const reanchor = async () => {
-		await b.evaluate(
-			`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))`,
+	const bar = () => b.evaluate<string>(`document.querySelector('[data-astra]').innerText`);
+	const closed = `!document.querySelector('[data-astra-options]')`;
+	const selected = async (key: "speed" | "mode", value: string) => {
+		assert.equal(
+			await b.evaluate(`document.querySelector('[data-astra-field="${key}"]:checked')?.value`),
+			value,
+			key,
 		);
 	};
-	const pick = async (key: string, value: string) => {
+	// Notes and format fields change the height. Let the popover re-anchor before clicking.
+	const reanchor = () =>
+		b.evaluate(
+			`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))`,
+		);
+	const click = async (selector: string) => {
 		await reanchor();
-		await b.click(`[data-astra-field="${key}"]`);
+		await b.click(selector);
+	};
+	const radio = async (key: "speed" | "mode", value: string) => {
+		await click(`[data-astra-field="${key}"][value="${value}"]`);
+		await selected(key, value);
+	};
+	const checkFormat = async (expanded: boolean) => {
+		assert.equal(
+			await b.evaluate(`document.querySelector('[data-astra-format]').getAttribute('aria-expanded')`),
+			String(expanded),
+		);
+		for (const key of ["detail", "summary"])
+			assert.equal(await b.evaluate(`${field(key)}?.checkVisibility() ?? false`), expanded, key);
+	};
+	const openMenu = async () => {
+		await b.click("[data-astra]");
+		await b.settled("[data-astra-popup]");
+		await checkFormat(false);
+	};
+	const toggleFormat = async (expanded: boolean) => {
+		await click("[data-astra-format]");
+		await reanchor();
+		await b.settled("[data-astra-popup]");
+		await checkFormat(expanded);
+	};
+	const arrow = async (key: "ArrowLeft" | "ArrowRight" | "ArrowDown" | "ArrowUp") => {
+		const codes = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+		for (const type of ["keyDown", "keyUp"])
+			await b.call("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: codes[key] });
+	};
+	const pick = async (key: "detail" | "summary", value: string) => {
+		await click(`[data-astra-field="${key}"]`);
 		// A synthetic change event bypasses the composer's preventDefault on mousedown.
 		assert.equal(await b.evaluate(`${field(key)}.matches(":open")`), true, `open ${key}`);
 		await b.escape();
@@ -82,34 +121,58 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 			`Array.from(${field(key)}.options).findIndex(o=>o.value===${JSON.stringify(value)})-${field(key)}.selectedIndex`,
 		);
 		assert.notEqual(steps, 0);
-		const down = steps > 0;
-		for (let i = 0; i < Math.abs(steps); i++)
-			for (const type of ["keyDown", "keyUp"])
-				await b.call("Input.dispatchKeyEvent", {
-					type,
-					key: down ? "ArrowDown" : "ArrowUp",
-					code: down ? "ArrowDown" : "ArrowUp",
-					windowsVirtualKeyCode: down ? 40 : 38,
-				});
+		for (let i = 0; i < Math.abs(steps); i++) await arrow(steps > 0 ? "ArrowDown" : "ArrowUp");
 		assert.equal(await b.evaluate(`${field(key)}.value`), value);
 	};
+	const phoneShot = async (name: string) => {
+		await reanchor();
+		await b.settled("[data-astra-popup]");
+		await b.screenshot(join(SHOTS, name));
+		assert.equal(
+			await b.evaluate(`(() => {
+				const menu = document.querySelector('[data-astra-options]');
+				const bounds = menu.getBoundingClientRect();
+				return bounds.left >= 0 && bounds.right <= innerWidth && menu.scrollWidth <= menu.clientWidth;
+			})()`),
+			true,
+			name,
+		);
+	};
+
 	await b.settled("[data-astra]");
+	await openMenu();
+	assert.match(await b.text("[data-astra-effort]"), /Effort: Medium/);
+	assert.match(await b.text("[data-astra-format]"), /Default response and summary/);
+	await b.escape();
+	await b.wait(closed);
 	await french();
-	await b.click("[data-astra]");
-	await b.settled("[data-astra-popup]");
-	assert.equal(await b.evaluate(`${field("speed")}.value`), "standard");
-	await pick("speed", "fast");
-	await pick("mode", "ultra");
+	const initial = await bar();
+	assert.match(initial, /Astra/);
+	await openMenu();
+	assert.match(await b.text("[data-astra-format]"), /Réponse et résumé par défaut/);
+	await selected("speed", "standard");
+	await selected("mode", "normal");
+	await radio("speed", "fast");
+	assert.match(await b.text("[data-astra-options]"), /Priorité si disponible/);
+	await arrow("ArrowLeft");
+	await selected("speed", "standard");
+	await arrow("ArrowRight");
+	await selected("speed", "fast");
+	await radio("mode", "ultra");
+	assert.match(await b.text("[data-astra-effort]"), /Max remplace Medium\./);
+	await toggleFormat(true);
 	await pick("detail", "medium");
 	await pick("summary", "detailed");
-	await b.wait(`document.querySelector('[data-astra-options]').innerText.includes('Max')`);
-	await b.settled("[data-astra-popup]");
+	await toggleFormat(false);
+	const recap = await b.text("[data-astra-format]");
+	assert.match(recap, /Réponse équilibrée/);
+	assert.match(recap, /Résumé détaillé/);
+	assert.equal(await bar(), initial);
 	await b.screenshot(join(SHOTS, "astra-desktop.png"));
-	await reanchor();
-	await b.click("[data-astra-apply]");
-	await b.wait(
-		`document.querySelector('[data-astra]').innerText.includes('Fast') && !document.querySelector('[data-astra-options]')`,
-	);
+	await click("[data-astra-apply]");
+	await b.wait(`${closed} && document.querySelector('[data-astra]').innerText.includes('Fast')`);
+	assert.match(await bar(), /Ultra/);
+
 	await page.open(await session("Other", "faux-1"));
 	await b.wait(`document.querySelector('[data-composer-footer]')?.innerText.includes('faux-1')`);
 	assert.equal(await b.evaluate(`!!document.querySelector('[data-astra]')`), false);
@@ -117,30 +180,80 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await page.open(path);
 	await b.wait(`document.querySelector('[data-astra]')?.innerText.includes('Ultra')`);
 	await french();
-	await b.click("[data-astra]");
-	await b.settled("[data-astra-popup]");
+	const saved = await bar();
+	await openMenu();
+	await selected("speed", "fast");
+	await selected("mode", "ultra");
+	assert.equal(await b.text("[data-astra-format]"), recap);
+	await radio("speed", "standard");
+	await radio("speed", "fast");
+	await radio("mode", "persistent");
+	const notes = await b.text("[data-astra-effort]");
+	assert.match(notes, /deux reprises/);
+	assert.doesNotMatch(notes, /24/);
+	await checkFormat(false);
+	await phoneShot("astra-phone.png");
+	await toggleFormat(true);
 	assert.equal(await b.evaluate(`${field("detail")}.value`), "medium");
 	assert.equal(await b.evaluate(`${field("summary")}.value`), "detailed");
-	await pick("speed", "standard");
-	await pick("speed", "fast");
-	await pick("mode", "persistent");
 	await pick("detail", "low");
 	await pick("summary", "auto");
-	await b.wait(`document.querySelector('[data-astra-options]').innerText.includes('24')`);
-	await b.settled("[data-astra-popup]");
-	await b.screenshot(join(SHOTS, "astra-phone.png"));
-	assert.equal(
-		await b.evaluate(
-			`(()=>{const el=document.querySelector('[data-astra-options]');const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&el.scrollWidth<=el.clientWidth})()`,
-		),
-		true,
-	);
-	await b.click("[data-astra-reset]");
-	await b.wait(`${field("speed")}.value==="standard"`);
-	await b.settled("[data-astra-popup]");
-	await reanchor();
-	await b.click("[data-astra-apply]");
-	await b.wait(
-		`document.querySelector('[data-astra]').innerText.includes('Astra') && !document.querySelector('[data-astra-options]')`,
-	);
+	await phoneShot("astra-phone-expanded.png");
+
+	// Closing without Apply must discard both the mode and the format draft.
+	assert.equal(await bar(), saved);
+	await b.escape();
+	await b.wait(closed);
+	await openMenu();
+	await selected("mode", "ultra");
+	assert.equal(await b.text("[data-astra-format]"), recap);
+	await click("[data-astra-reset]");
+	await selected("speed", "standard");
+	await selected("mode", "normal");
+	assert.equal(await bar(), saved);
+	await click("[data-astra-apply]");
+	await b.wait(`${closed} && document.querySelector('[data-astra]').innerText === ${JSON.stringify(initial)}`);
+	await openMenu();
+	await toggleFormat(true);
+	assert.equal(await b.evaluate(`${field("detail")}.value`), "default");
+	assert.equal(await b.evaluate(`${field("summary")}.value`), "default");
+
+	// Use real touch events for the smaller phone, not just a narrow desktop viewport.
+	await b.escape();
+	await b.wait(closed);
+	await b.colorScheme("dark");
+	await b.size({ ...PHONE, width: 320, height: 680 });
+	await openMenu();
+	const tap = async (selector: string) => {
+		await reanchor();
+		const { x, y, width, height } = await b.box(selector);
+		await b.call("Input.dispatchTouchEvent", {
+			type: "touchStart",
+			touchPoints: [{ x: x + width / 2, y: y + height / 2 }],
+		});
+		await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await reanchor();
+	};
+	await tap('[data-astra-field="mode"][value="ultra"]');
+	await selected("mode", "ultra");
+	await tap('[data-astra-field="speed"][value="fast"]');
+	await selected("speed", "fast");
+	await phoneShot("astra-narrow-dark.png");
+	await tap("[data-astra-format]");
+	await checkFormat(true);
+	await phoneShot("astra-narrow-expanded.png");
+	// checkVisibility doesn't detect clipping by the action row on small screens.
+	for (const key of ["detail", "summary"]) {
+		assert.equal(
+			await b.evaluate(`(() => {
+        const select = ${field(key)};
+        const r = select.getBoundingClientRect();
+        return document.elementFromPoint(r.left+r.width/2,r.bottom-3)===select;
+      })()`),
+			true,
+			`reachable ${key} on short screens`,
+		);
+	}
+	await tap("[data-astra-apply]");
+	await b.wait(`${closed} && document.querySelector('[data-astra]').innerText.includes('Ultra')`);
 });

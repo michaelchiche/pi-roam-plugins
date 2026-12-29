@@ -1,18 +1,34 @@
+import type { Options } from "./own.ts";
 import { astraPlugin } from "./plugin.ts";
+
+// Keep the full value for providers that don't advertise an exact number of thousands.
+function contextSize(tokens: number, locale: string) {
+	if (tokens >= 1000 && tokens % 1000 === 0) return `${(tokens / 1000).toLocaleString(locale)}\u00a0k`;
+	return tokens.toLocaleString(locale);
+}
 
 const en = {
 	title: "GPT-6.3 Astra",
 	controls: "Astra settings",
+	window: (n: number) => `Context: ${contextSize(n, "en-US")} tokens`,
 	speed: "Speed",
 	standard: "Standard",
 	fast: "Fast",
+	priority: "Priority if available. Codex typically counts twice the usage.",
+	standardHint: "No priority requested. Fast typically doubles usage in Codex.",
 	mode: "Work mode",
-	normal: "Selected effort",
+	normal: "Normal",
 	ultra: "Ultra · Pi",
 	persistent: "Persistent · Pi",
+	effort: (level: string) => `Effort: ${level}.`,
+	override: (level: string) => `Max replaces ${level}.`,
+	normalHint: "Change the effort beside the model name.",
+	parallel: "Pi may delegate work to several agents in parallel.",
+	ongoing: "Up to two automatic continuations per run. Use Stop to interrupt.",
+	format: "Response format",
 	detail: "Response detail",
 	summary: "Reasoning summary",
-	default: "Provider default",
+	default: "Default",
 	low: "Brief",
 	medium: "Balanced",
 	high: "Thorough",
@@ -20,16 +36,26 @@ const en = {
 	concise: "Concise",
 	detailed: "Detailed",
 	none: "Off",
-	priority: "Fast requests priority. Codex typically charges twice the usage. Availability depends on your plan.",
-	parallel:
-		"Overrides effort with Max. Pi may delegate independent work to subagents if available. This can increase usage.",
-	ongoing:
-		"Keeps your effort level. Pi can resume at most twice per run, not for 24 hours. This can increase usage. Use Stop to interrupt.",
-	info: "Applies to everyone in this conversation from the next model request.",
-	window: (n: number) => `Context: ${n.toLocaleString("en-US")} tokens (provider setting)`,
+	preview: (detail: Options["detail"], summary: Options["summary"]) => {
+		if (detail === "default" && summary === "default") return "Default response and summary";
+		const response = {
+			default: "Default response",
+			low: "Brief response",
+			medium: "Balanced response",
+			high: "Thorough response",
+		};
+		const reasoning = {
+			default: "Default summary",
+			auto: "Automatic summary",
+			concise: "Concise summary",
+			detailed: "Detailed summary",
+			none: "No summary",
+		};
+		return `${response[detail]} · ${reasoning[summary]}`;
+	},
+	info: "For everyone in this conversation, starting with the next request.",
 	reset: "Reset",
 	apply: "Apply",
-
 	failed: "Could not save. Reopen Astra settings and try again.",
 	changed: "Settings changed. Reopen to review them.",
 	locked: "Only people with Configure access can edit these settings.",
@@ -37,14 +63,23 @@ const en = {
 const fr: typeof en = {
 	title: "GPT-6.3 Astra",
 	controls: "Réglages Astra",
+	window: (n: number) => `Contexte : ${contextSize(n, "fr-FR")} jetons`,
 	speed: "Vitesse",
 	standard: "Standard",
 	fast: "Fast",
+	priority: "Priorité si disponible. Consommation généralement doublée dans Codex.",
+	standardHint: "Sans demande de priorité. Fast double généralement la consommation dans Codex.",
 	mode: "Mode de travail",
-	normal: "Effort choisi",
+	normal: "Normal",
 	ultra: "Ultra · Pi",
 	persistent: "Persistent · Pi",
-	detail: "Détail des réponses",
+	effort: (level: string) => `Effort : ${level}.`,
+	override: (level: string) => `Max remplace ${level}.`,
+	normalHint: "Tu peux changer ce niveau à côté du nom du modèle.",
+	parallel: "Pi peut faire travailler plusieurs agents en parallèle.",
+	ongoing: "Jusqu’à deux reprises automatiques par tour. Clique sur Arrêter pour interrompre.",
+	format: "Format de réponse",
+	detail: "Détail de la réponse",
 	summary: "Résumé du raisonnement",
 	default: "Par défaut",
 	low: "Bref",
@@ -54,17 +89,26 @@ const fr: typeof en = {
 	concise: "Concis",
 	detailed: "Détaillé",
 	none: "Désactivé",
-	priority:
-		"Fast demande la priorité. La consommation est généralement doublée dans Codex. L’accès dépend de ton forfait.",
-	parallel:
-		"Passe l’effort à Max. Pi peut déléguer des tâches indépendantes aux sous-agents disponibles. La consommation peut augmenter.",
-	ongoing:
-		"Pi conserve l’effort choisi et peut reprendre deux fois par tour. Cette option consomme davantage et ne lance pas un travail de 24 h. Pour interrompre, clique sur Arrêter.",
-	info: "S’applique à tous dans cette conversation dès la prochaine requête au modèle.",
-	window: (n: number) => `Contexte : ${n.toLocaleString("fr-FR")} jetons (réglage du fournisseur)`,
+	preview: (detail, summary) => {
+		if (detail === "default" && summary === "default") return "Réponse et résumé par défaut";
+		const response = {
+			default: "Réponse par défaut",
+			low: "Réponse brève",
+			medium: "Réponse équilibrée",
+			high: "Réponse approfondie",
+		};
+		const reasoning = {
+			default: "Résumé par défaut",
+			auto: "Résumé automatique",
+			concise: "Résumé concis",
+			detailed: "Résumé détaillé",
+			none: "Sans résumé",
+		};
+		return `${response[detail]} · ${reasoning[summary]}`;
+	},
+	info: "Pour tous dans cette discussion, dès la prochaine requête.",
 	reset: "Réinitialiser",
 	apply: "Appliquer",
-
 	failed: "Échec de l’enregistrement. Rouvre les réglages Astra et réessaie.",
 	changed: "Les réglages ont changé. Rouvre le menu pour les vérifier.",
 	locked: "Le droit de configuration est nécessaire pour modifier ces réglages.",
