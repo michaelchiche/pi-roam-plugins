@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { beforeEach, it } from "node:test";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useState } from "react";
 import { draft, step } from "../editor-fields.tsx";
 import { Inspector } from "../inspector.tsx";
 import type { Draft, Params, Step } from "../model.ts";
 
-let page: PageStandIns;
+let page: ComponentPage;
 beforeEach(async () => {
-	page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+	page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 });
-afterEach(() => page.close(context));
 
 async function show(steps: Step[], initial: number, values: Params = {}) {
 	const changes: { index: number; patch: Partial<Step>; merge?: string }[] = [];

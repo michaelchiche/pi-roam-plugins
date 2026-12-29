@@ -1,44 +1,64 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { beforeEach, it } from "node:test";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { waitFor } from "@testing-library/dom";
 import { Dashboard } from "../dashboard.tsx";
 import { draft, step } from "../editor-fields.tsx";
 import type { Command, Flow } from "../model.ts";
 import { apply, empty } from "../state.ts";
 import { timeline } from "../timeline.ts";
 
-let page: PageStandIns;
+let page: ComponentPage;
 beforeEach(async () => {
-	page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+	page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 });
-afterEach(() => page.close(context));
 const button = (name: string | RegExp) => page.screen.getByRole("button", { name });
-const click = (name: string | RegExp) => page.user.click(button(name));
+const click = async (name: string | RegExp) => {
+	if (name === "List")
+		await waitFor(() =>
+			assert.equal(
+				page.screen.getByRole("region", { name: "Interactive graph" }).getAttribute("aria-busy"),
+				"false",
+			),
+		);
+	const target = button(name);
+	if (name === "Canvas") target.scrollIntoView({ block: "center" });
+	await page.user.click(target);
+};
 const input = (name: string | RegExp) => page.screen.getByRole("textbox", { name }) as HTMLInputElement;
+const append = async (field: HTMLInputElement, text: string) => {
+	await page.user.click(field);
+	field.setSelectionRange(field.value.length, field.value.length);
+	await page.user.keyboard(text);
+};
 const toggle = (name: string | RegExp) => page.user.click(page.screen.getByRole("switch", { name }));
 async function show(suggestion: Flow = { ...draft("alpha", "workflow"), mastra: true, workflow: true }, fail = false) {
 	const state = empty();
 	const commands: Command[] = [];
 	page.render(
-		<Dashboard
-			data={structuredClone(state)}
-			projects={[
-				{ id: "alpha", name: "Alpha" },
-				{ id: "beta", name: "Bêta" },
-			]}
-			suggestion={suggestion}
-			openSession={() => {
-				throw Error("No external sessions");
-			}}
-			act={async (command) => {
-				commands.push(command);
-				if (fail && commands.length === 1) throw Error("Connexion interrompue.");
-				apply(state, command, 123);
-			}}
-		/>,
+		<div style={{ display: "flex", flexDirection: "column", width: 1200, height: 800 }}>
+			<Dashboard
+				data={structuredClone(state)}
+				projects={[
+					{ id: "alpha", name: "Alpha" },
+					{ id: "beta", name: "Bêta" },
+				]}
+				suggestion={suggestion}
+				openSession={() => {
+					throw Error("No external sessions");
+				}}
+				act={async (command) => {
+					commands.push(command);
+					if (fail && commands.length === 1) throw Error("Connexion interrompue.");
+					apply(state, command, 123);
+				}}
+			/>
+		</div>,
 	);
 	await page.screen.findByRole("region", { name: "Mastra visual editor" });
+	await waitFor(() =>
+		assert.equal(page.screen.getByRole("region", { name: "Interactive graph" }).getAttribute("aria-busy"), "false"),
+	);
 	return { state, commands };
 }
 
@@ -54,8 +74,8 @@ it("keeps prompts, names, options, positions, approvals, parameters and independ
 	await click("List");
 	await page.user.type(input("topic"), "Contrats");
 	await click(/Step 1:/);
-	await page.user.type(input("Name of step 1"), " du jour");
-	await page.user.type(input("Instructions for step 1"), " en lecture seule.");
+	await append(input("Name of step 1"), " du jour");
+	await append(input("Instructions for step 1"), " en lecture seule.");
 	await click("Canvas");
 	await click("Add a step");
 	await click("Identify risks");
@@ -81,7 +101,7 @@ it("keeps prompts, names, options, positions, approvals, parameters and independ
 	assert.equal(input("topic").value, "Contrats");
 	await click(/Step 4:/);
 	assert.equal(input("Instructions for step 4").value, prompt);
-	await page.user.type(input("Instructions for step 4"), " !");
+	await append(input("Instructions for step 4"), " !");
 	await click("Canvas");
 	await click("Simulate");
 	await click("Next group");

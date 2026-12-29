@@ -87,7 +87,7 @@ Demander par exemple « Prépare une routine de bilan des changements chaque lun
 
 ## Développement
 
-Dépôt indépendant du projet automatisé. Node 26.15.1 ou supérieur. SDK de test Pi Roam 1.10.0. Pour une installation depuis un autre emplacement, utiliser `pi-roam plugin install <dossier>` puis **Apply** pour les changements. Pas de dépendance d’exécution supplémentaire.
+Dépôt indépendant du projet automatisé. Node 26.15.1 ou supérieur. SDK de test Pi Roam 1.12.0. Pour une installation depuis un autre emplacement, utiliser `pi-roam plugin install <dossier>` puis **Apply** pour les changements. Pas de dépendance d’exécution supplémentaire.
 
 ```sh
 npm install --ignore-scripts
