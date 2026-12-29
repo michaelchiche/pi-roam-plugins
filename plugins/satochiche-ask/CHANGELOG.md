@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Galerie commune aux images simples et aux paires avant/après, avec une miniature par option et un mode « Résultat seul ».
+
 - Sélection puis validation explicite, y compris pour un choix simple. En sélection multiple, récapitulatif dépliable et au moins un choix requis.
 - Brouillons par demande et précision par option, conservés en mémoire entre deux visites.
 - Galerie avec miniatures et zoom, explications facultatives et différences de code ou de texte dans la carte.

@@ -176,3 +176,31 @@
 		gap: var(--semantic-dimension-space-gap-xx-small);
 	}
 }
+
+.comparison {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+/* Keep the arrows stationary when switching between a comparison and a single image. */
+.controls[data-pairs="true"] > div {
+	flex: none;
+	inline-size: min(100%, 18rem);
+	justify-content: center;
+}
+.controls[data-pairs="true"] > div:only-child {
+	margin-inline: auto;
+}
+.controls[data-pairs="true"] > div:not(.zoom) {
+	flex-wrap: nowrap;
+}
+@media (max-height: 31rem) {
+	.comparison {
+		min-block-size: 0;
+	}
+	.comparison [data-overlay] {
+		min-block-size: 4rem;
+	}
+}

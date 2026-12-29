@@ -53,7 +53,9 @@ Use `kind: "code"` or `"text"` with two short, distinct strings (1–1,200 chara
 
 ## Compare images
 
-Each choice has its own row. A compact preview sits beside the answer. Before and after examples appear together under their answer and stack in narrow panes. Click either image of a pair to compare just those two versions.
+Each choice has its own row. A compact preview sits beside the answer. Before and after examples appear together under their answer and stack in narrow panes. Click either image of a pair to open that proposal in the same full-screen gallery as independent previews. Each illustrated option has one thumbnail (the result for a pair). Text and code examples stay on the card.
+
+Choose **Side by side**, **Overlay** or **After only** to browse the results at full size. The gallery remembers the view between proposals but resets the zoom, pan and divider. Left/Right moves between options; Shift+Left/Right pans when zoomed. Sliders keep their own arrow keys. Swipe at fit size away from the divider to change options. Dragging the divider or panning never changes options.
 
 Click an independent preview to enlarge it **without voting**. Use thumbnails, the arrows, Left/Right keys or a horizontal swipe at fit size to cycle through the illustrated options. Zoom up to 400% and drag to inspect details. With two or more independent previews, choose **Compare images** for side-by-side or **Overlay** views. Pick A and B if there are more than two images. Zoom (100–600%) and pan affect both images. Drag an image to pan, or focus a button and use the arrow keys. Drag the divider or use its slider to adjust the split. **Close** or Escape returns to the card with your draft intact.
 
@@ -144,7 +146,9 @@ Pour le code ou la rédaction, fournis deux chaînes distinctes de 1 à 1 200 ca
 
 ### Comparer des images
 
-Chaque réponse occupe sa propre ligne. La miniature se place à côté du choix. Les exemples « Avant » et « Après » apparaissent sous leur choix et s’empilent dans un panneau étroit. Cliquer sur l’une des deux images ouvre la comparaison de cette paire uniquement.
+Chaque réponse occupe sa propre ligne. La miniature se place à côté du choix. Les exemples « Avant » et « Après » apparaissent sous leur choix et s’empilent dans un panneau étroit. Clique sur « Avant » ou « Après » pour ouvrir cette proposition dans la même galerie que les images simples. Chaque option illustrée a une seule miniature, celle du résultat pour une paire. Les exemples de texte ou de code restent dans la carte.
+
+Passe de « Côte à côte » à « Superposer » ou à « Résultat seul » pour parcourir les maquettes en grand. La galerie conserve ce mode entre propositions et réinitialise le zoom, la position et la séparation. Les flèches ← et → changent de proposition ; avec Maj, elles déplacent les images agrandies. Quand un curseur a le focus, les flèches règlent sa valeur. À taille ajustée, balaie hors de la séparation pour changer de proposition. Déplacer la séparation ou explorer un détail agrandi ne change pas de proposition.
 
 Pour des variantes indépendantes, montre chaque variante dans `options[].image` au lieu de la décrire uniquement. Dans l’Inbox comme dans la conversation, clique sur une image pour l’ouvrir en plein écran sans valider de choix. Les boutons, les touches ← et → ou un balayage horizontal permettent de parcourir en boucle les images de cette question, dans l’ordre des options. « Fermer » ou Échap revient à la carte en conservant le brouillon et les cases cochées.
 

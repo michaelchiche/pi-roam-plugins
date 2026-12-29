@@ -300,7 +300,7 @@ it("shows selectable code and text only for the relevant choices, outside the vo
 	assert.deepEqual(replies, [{ kind: "selection", selected: ["Accolades"], text: "Accolades" }]);
 });
 
-it("opens just one option's image pair without submitting or modifying a multi-selection", async () => {
+it("opens either side of a pair and navigates to a standalone image without submitting or modifying a multi-selection", async () => {
 	const after = {
 		src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4oaHxHwAE7AIY0raoogAAAABJRU5ErkJggg==",
 		alt: "The red symbol",
@@ -322,6 +322,12 @@ it("opens just one option's image pair without submitting or modifying a multi-s
 			modal.getAllByRole("img").map((image) => image.getAttribute("alt")),
 			[logo.alt, after.alt],
 		);
+		assert.ok(modal.getByText("2 / 2"));
+		await page.user.keyboard("{ArrowRight}");
+		assert.ok(modal.getByText("1 / 2"));
+		assert.equal(modal.getByRole("img").getAttribute("alt"), "Independent option");
+		await page.user.click(modal.getByTitle("Recolor"));
+		assert.ok(modal.getByRole("slider", { name: "Synchronized zoom" }));
 		await page.user.click(modal.getByRole("button", { name: "Close" }));
 	}
 	assert.deepEqual(replies, []);
@@ -329,6 +335,39 @@ it("opens just one option's image pair without submitting or modifying a multi-s
 	assert.deepEqual(replies, [
 		{ kind: "selection", selected: ["Recolor"], note: "On desktop", text: "Recolor\nOn desktop" },
 	]);
+});
+
+it("keeps the viewing mode across proposals, not the zoom, split or an image error", async () => {
+	const proposal = (label: string) => ({
+		label,
+		comparison: {
+			kind: "image" as const,
+			before: logo,
+			after: { ...logo, alt: `Result ${label}` },
+		},
+	});
+	render({ input: { ...input, options: [proposal("One"), { label: "Skip" }, proposal("Two")] } });
+	await page.user.click(await page.screen.findByRole("img", { name: "Result Two" }));
+	const modal = within(page.screen.getByRole("dialog"));
+	const slider = (name: string) => modal.getByRole("slider", { name }) as HTMLInputElement;
+	await page.user.click(modal.getByRole("button", { name: "Overlay" }));
+	fireEvent.change(slider("Synchronized zoom"), { target: { value: "225" } });
+	fireEvent.change(slider("Image divider"), { target: { value: "20" } });
+	slider("Image divider").focus();
+	await page.user.keyboard("{ArrowLeft}");
+	assert.ok(modal.getByText("2 / 2"));
+	fireEvent.error(modal.getByRole("img", { name: "Result Two" }));
+	await modal.findByText(/Preview unavailable: Result Two/);
+	await page.user.click(modal.getByRole("button", { name: "Previous image" }));
+	assert.ok(modal.getByRole("img", { name: "Result One" }));
+	assert.equal(slider("Image divider").value, "50");
+	assert.equal(slider("Synchronized zoom").value, "100");
+	await page.user.click(modal.getByRole("button", { name: "After only" }));
+	await page.user.keyboard("{ArrowRight}");
+	assert.equal(modal.getByRole("img").getAttribute("alt"), "Result Two");
+	await page.user.click(modal.getByRole("button", { name: "Side by side" }));
+	assert.equal(modal.getAllByRole("img").length, 2);
+	assert.deepEqual(replies, []);
 });
 
 it("opens a single image without navigation or voting, then sends only the label", async () => {
