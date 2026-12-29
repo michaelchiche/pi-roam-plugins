@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "satochiche.conversation-minimap",
+	"version": "0.3.0",
+	"title": "Conversation minimap",
+	"description": "Preview your messages and jump back to them from the left edge of a conversation."
+}

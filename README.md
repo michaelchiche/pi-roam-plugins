@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-20 individually installable plugins for Pi Roam. Answer agent questions, search past conversations and review changes without leaving the session.
+22 individually installable plugins for Pi Roam. Answer agent questions, search past conversations and review changes without leaving the session.
 
 Plugin controls follow Pi Roam’s language, with English as the fallback and French translations included. Switching languages does not translate your messages, code or saved prompts. Each plugin includes an English guide and its own tests. [Browse the screenshots](docs/screenshots/) or [jump to the catalog](#catalog).
 
@@ -35,14 +35,16 @@ To return to the original checkout, stop any new schedules, disable the replacem
 | Conversations | Plugin ID | What it does |
 | --- | --- | --- |
 | [Ask](plugins/satochiche-ask/) | `satochiche.ask` | Offer a choice with a recommendation, image previews, multiple selections or a free-text answer. Requires Code Mode for agent tools. |
-| [Archive suggestions](plugins/archive/) | `satochiche.archive` | Suggest archiving when the agent reports completion, after a clear sign-off or a verified merge. Requires an explicit click. |
-| [Quote](plugins/quote-selection/) | `satochiche.quote` | Quote a reply in the current draft or start a private discussion with selected context. |
+| [Archive](plugins/archive/) | `satochiche.archive` | Send `/archive` by itself to archive an idle session, or accept a suggestion with a click. |
+| [Session commands](plugins/commands/) | `satochiche.commands` | Set a personal `/later` reminder. Includes four optional French prompt templates. |
+| [Quote](plugins/quote-selection/) | `satochiche.quote` | Quote a selection or continue a completed reply in a private draft with optional context. |
 | [Annotations](plugins/annotations/) | `satochiche.annotations` | Pin comments to images and prepare a draft with an annotated copy. See setup below. |
 | [Steering](plugins/force-steering/) | `satochiche.steering` | Interrupt a running turn to deliver a queued correction. Interrupting a tool does not undo its effects. |
 | [Session titles](plugins/thread-titles/) | `satochiche.titles` | Generate short titles while preserving manual edits. The selected model receives conversation excerpts; review preferences before enabling. |
 
 | Navigation | Plugin ID | What it does |
 | --- | --- | --- |
+| [Conversation minimap](plugins/conversation-minimap/) | `satochiche.conversation-minimap` | Preview your messages and jump to them. Stores short previews in the browser. |
 | [Follow-up](plugins/followup/) | `satochiche.followup` | Save a next action per session. Resume, defer or complete it in Coding, Home or Inbox. |
 | [Home](plugins/home-dashboard/) | `satochiche.home` | See replies to read, outstanding requests, activity and available models on the home screen. |
 | [Inbox](plugins/inbox/) | `satochiche.inbox` | Answer pending requests, find past decisions and separate informational reports. No report producer required. |
@@ -53,7 +55,7 @@ To return to the original checkout, stop any new schedules, disable the replacem
 
 | Reading and rendering | Plugin ID | What it does |
 | --- | --- | --- |
-| [Readable Markdown](plugins/readable-markdown/) | `satochiche.readable-markdown` | Make headings, tables, quotations and separators easier to distinguish. |
+| [Readable Markdown](plugins/readable-markdown/) | `satochiche.readable-markdown` | Render Markdown in sent messages and style headings, tables and quotations in replies. |
 | [Visualizations](plugins/visualizations/) | `satochiche.visualizations` | Provide the shared rendering slots for completed replies. Install before D2, Flint or Diffs. |
 | [D2](plugins/d2/) | `satochiche.d2` | Render D2 diagrams locally with zoom and contrast adjustments. |
 | [Flint](plugins/flint/) | `satochiche.flint` | Render Microsoft Flint charts and inspect their source data in a table. |

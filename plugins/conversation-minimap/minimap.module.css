@@ -1,0 +1,144 @@
+/* The composer part only locates its own transcript. */
+[data-composer-below]:has(.anchor):not(:has(> * > :not(template))) {
+	display: none;
+}
+.map {
+	position: absolute;
+	inset-block: 0;
+	left: 0;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	pointer-events: none;
+	user-select: none;
+}
+.list {
+	position: relative;
+	pointer-events: auto;
+	display: flex;
+	flex-direction: column;
+	max-height: 72%;
+	overflow-y: auto;
+	scrollbar-width: none;
+	overscroll-behavior: contain;
+}
+.tick,
+.retry {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	width: 32px;
+	height: 10px;
+	min-height: 10px;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	padding: 0 0 0 7px;
+	border: 0;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.retry {
+	height: 26px;
+	min-height: 18px;
+}
+.tick:focus-visible,
+.retry:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+.tick::after {
+	content: "";
+	background: currentColor;
+	border-radius: 2px;
+	width: 12px;
+	height: 1px;
+	opacity: 0.85;
+}
+.tick[aria-current]::after,
+.tick:is(:hover, :focus-visible)::after {
+	color: var(--semantic-color-text-primary);
+	width: 21px;
+	opacity: 1;
+}
+.tick[aria-current]::after {
+	color: var(--semantic-color-icon-information);
+	height: 2px;
+}
+.retry svg {
+	width: 16px;
+	height: 16px;
+	pointer-events: none;
+}
+.retry:hover {
+	color: var(--semantic-color-text-primary);
+}
+.tip {
+	position: absolute;
+	left: calc(100% + 4px);
+	transform: translateY(-50%);
+	box-sizing: border-box;
+	width: max-content;
+	max-width: min(300px, 70cqw);
+	padding: 10px 12px;
+	border: 1px solid color-mix(in srgb, var(--semantic-color-text-primary) 14%, transparent);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+}
+.position {
+	display: block;
+	margin-bottom: 3px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+.excerpt {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.tick::after {
+		transition:
+			width 120ms ease,
+			opacity 120ms ease;
+	}
+}
+/* Keep the rail in the column's gutter, never over the first characters of the answer. */
+@container (width > 54rem) {
+	.tick,
+	.retry {
+		width: 44px;
+		padding-left: 14px;
+	}
+}
+@container (width <= 42rem) {
+	[data-transcript-scroller]:has(~ .map) > [data-selectable] {
+		padding-left: 32px;
+	}
+	.tick,
+	.retry {
+		width: 26px;
+		padding-left: 5px;
+	}
+	.tick::after {
+		width: 9px;
+	}
+	.tick[aria-current]::after,
+	.tick:is(:hover, :focus-visible)::after {
+		width: 16px;
+	}
+}
+@media (pointer: coarse) {
+	.tick,
+	.retry {
+		height: 32px;
+		min-height: 32px;
+	}
+}

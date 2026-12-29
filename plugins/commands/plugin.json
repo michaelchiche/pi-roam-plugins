@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "satochiche.commands",
+	"title": "Session commands",
+	"version": "0.1.0",
+	"description": "Set personal /later reminders and return to the conversation. Includes four optional native prompt templates.",
+	"requires": ["pi.coding", "pi.sessions", "pi.transcript", "pi.preferences"]
+}
