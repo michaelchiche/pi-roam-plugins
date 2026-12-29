@@ -12,9 +12,11 @@ import {
 	openPage,
 	owner,
 	PHONE,
+	person,
 	SHOTS,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
+	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { pluginFixture } from "./fixture.ts";
 
@@ -29,12 +31,19 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 		await writeFile(path, (await readFile(path, "utf8")).replace(from, to));
 	}
 	const page = await openPage(
-		{ plugins: [fixture], shipped: [TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP },
+		{
+			plugins: [fixture],
+			shipped: [TEST_MODEL_PROVIDER],
+			as: async (server, c) => person(server, { name: "Editor", in: [(await thingsStore(server.host, c)).pi] }, c),
+			viewport: DESKTOP,
+		},
 		ctx,
 	);
 	t.after(() => page.close(ctx));
-	const { server, browser: b, as: by } = page;
-	const workspace = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
+	const { server, browser: b } = page;
+	const by = await owner(server, ctx);
+	const store = await thingsStore(server.host, ctx);
+	const workspace = store.pi;
 	const provider = await testModelProvider(server, { workspace, by, script: ["ok"] }, ctx);
 	async function session(name: string, model: string) {
 		const id = await server.host.root(
@@ -47,7 +56,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 							workspace,
 							by: { kind: "person", person: by.person },
 							name,
-							input: { model: { provider, model: ids.model(model), thinking: "medium" } },
+							input: { shared: true, model: { provider, model: ids.model(model), thinking: "medium" } },
 						},
 						c,
 					)
@@ -124,6 +133,40 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 		for (let i = 0; i < Math.abs(steps); i++) await arrow(steps > 0 ? "ArrowDown" : "ArrowUp");
 		assert.equal(await b.evaluate(`${field(key)}.value`), value);
 	};
+	// Pi keeps High even while Ultra is in charge. Measure the rendered text, not just
+	// button boxes: an SVG as the first flex child used to raise the label by 7px.
+	const checkFooter = async (ultra: boolean) => {
+		await reanchor();
+		const state = await b.evaluate(`(() => {
+			const footer = document.querySelector('[data-composer-footer]');
+			const trigger = footer.querySelector('[data-astra]');
+			const label = trigger.querySelector('span');
+			const name = footer.querySelector('[data-providers-name]');
+			const level = footer.querySelector('[data-providers-thinking], [data-providers-picker="read"] + [data-providers-picker="read"]');
+			function line(el) {
+				const range = document.createRange();
+				range.selectNodeContents(el);
+				return range.getBoundingClientRect();
+			}
+			const a = line(label), b = line(name);
+			return {
+				saved: level.textContent, picker: level.checkVisibility(), model: name.checkVisibility(),
+				high: footer.innerText.includes('high'), max: label.innerText.includes('Max'),
+				announcesMax: trigger.getAttribute('aria-label').includes('Max'),
+				offset: Math.abs(Math.round(a.top - b.top)), sameHeight: a.height === b.height,
+			};
+		})()`);
+		assert.deepEqual(state, {
+			saved: "high",
+			picker: !ultra,
+			model: true,
+			high: !ultra,
+			max: ultra,
+			announcesMax: ultra,
+			offset: 0,
+			sameHeight: true,
+		});
+	};
 	const phoneShot = async (name: string) => {
 		await reanchor();
 		await b.settled("[data-astra-popup]");
@@ -146,6 +189,12 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await b.escape();
 	await b.wait(closed);
 	await french();
+	await click("[data-providers-thinking]");
+	await b.settled("[data-providers-levels]");
+	await b.click('[data-providers-level="high"]');
+	await b.wait(`document.querySelector('[data-providers-thinking]').innerText==='high'`);
+	await b.settled("[data-astra]");
+	await checkFooter(false);
 	const initial = await bar();
 	assert.match(initial, /Astra/);
 	await openMenu();
@@ -159,7 +208,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await arrow("ArrowRight");
 	await selected("speed", "fast");
 	await radio("mode", "ultra");
-	assert.match(await b.text("[data-astra-effort]"), /Max remplace Medium\./);
+	assert.match(await b.text("[data-astra-effort]"), /Max remplace High\./);
 	await toggleFormat(true);
 	await pick("detail", "medium");
 	await pick("summary", "detailed");
@@ -168,10 +217,25 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	assert.match(recap, /Réponse équilibrée/);
 	assert.match(recap, /Résumé détaillé/);
 	assert.equal(await bar(), initial);
+	await checkFooter(false);
 	await b.screenshot(join(SHOTS, "astra-desktop.png"));
 	await click("[data-astra-apply]");
 	await b.wait(`${closed} && document.querySelector('[data-astra]').innerText.includes('Fast')`);
-	assert.match(await bar(), /Ultra/);
+	assert.equal(await bar(), "Fast · Ultra (Max)");
+	await checkFooter(true);
+	await b.screenshot(join(SHOTS, "astra-desktop-applied.png"));
+
+	// Switching the same model to another provider restores the picker, not the override.
+	const other = await testModelProvider(server, { workspace, by, name: "Other" }, ctx);
+	for (const id of [other, provider]) {
+		await click("[data-providers-model-trigger]");
+		await b.settled("[data-providers-models]");
+		await click(`[data-providers-group="${id}"] [data-providers-model="faux-thinking"]`);
+		await b.wait(
+			`document.querySelector('[data-astra]')?.innerText === ${JSON.stringify(id === provider ? "Fast · Ultra (Max)" : initial)}`,
+		);
+		await checkFooter(id === provider);
+	}
 
 	await page.open(await session("Other", "faux-1"));
 	await b.wait(`document.querySelector('[data-composer-footer]')?.innerText.includes('faux-1')`);
@@ -180,6 +244,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await page.open(path);
 	await b.wait(`document.querySelector('[data-astra]')?.innerText.includes('Ultra')`);
 	await french();
+	await checkFooter(true);
 	const saved = await bar();
 	await openMenu();
 	await selected("speed", "fast");
@@ -192,6 +257,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	assert.match(notes, /deux reprises/);
 	assert.doesNotMatch(notes, /24/);
 	await checkFormat(false);
+	await checkFooter(true);
 	await phoneShot("astra-phone.png");
 	await toggleFormat(true);
 	assert.equal(await b.evaluate(`${field("detail")}.value`), "medium");
@@ -213,6 +279,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	assert.equal(await bar(), saved);
 	await click("[data-astra-apply]");
 	await b.wait(`${closed} && document.querySelector('[data-astra]').innerText === ${JSON.stringify(initial)}`);
+	await checkFooter(false);
 	await openMenu();
 	await toggleFormat(true);
 	assert.equal(await b.evaluate(`${field("detail")}.value`), "default");
@@ -256,4 +323,41 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	}
 	await tap("[data-astra-apply]");
 	await b.wait(`${closed} && document.querySelector('[data-astra]').innerText.includes('Ultra')`);
+	await checkFooter(true);
+	await b.screenshot(join(SHOTS, "astra-narrow-applied.png"));
+	for (const mode of ["persistent", "normal"]) {
+		await openMenu();
+		await radio("mode", mode);
+		await click("[data-astra-apply]");
+		await b.wait(
+			`${closed} && document.querySelector('[data-astra]').innerText === ${JSON.stringify(mode === "normal" ? "Fast" : "Fast · Persistent · Pi")}`,
+		);
+		await checkFooter(false);
+	}
+
+	// Participants can read the saved override, but cannot edit it. Pi renders
+	// the model and effort as plain text rather than picker buttons here.
+	await openMenu();
+	await radio("mode", "ultra");
+	await click("[data-astra-apply]");
+	await b.wait(`${closed} && document.querySelector('[data-astra]').innerText.includes('Max')`);
+	await store.setRole(
+		{
+			workspace,
+			party: { kind: "person", person: page.as.person },
+			role: "participant",
+			source: { kind: "manual" },
+			by: { kind: "person", person: by.person },
+		},
+		ctx,
+	);
+	await b.wait(`document.querySelectorAll('[data-composer-footer] [data-providers-picker="read"]').length === 2`);
+	await b.settled("[data-astra]");
+	await checkFooter(true);
+	await openMenu();
+	assert.equal(await b.evaluate(`!!document.querySelector('[data-astra-apply]')`), false);
+	assert.equal(
+		await b.evaluate(`Array.from(document.querySelectorAll('[data-astra-field]')).every(f=>f.disabled)`),
+		true,
+	);
 });

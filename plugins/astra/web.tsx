@@ -16,7 +16,7 @@ import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/
 import { useId, useState } from "react";
 import s from "./astra.module.css";
 import { messages } from "./messages.ts";
-import { astra, Controls, defaults, MODEL, type Options, type State } from "./own.ts";
+import { astra, Controls, defaults, effortOverride, MODEL, type Options, type State } from "./own.ts";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
@@ -47,6 +47,9 @@ function Choice(params: Params) {
 		/>
 	);
 }
+function effortLabel(level: ThinkingLevel) {
+	return level === "xhigh" ? "Extra High" : level.charAt(0).toUpperCase() + level.slice(1);
+}
 type ModelSettings = { tokens: number; level: ThinkingLevel };
 function PickerButton({ params, provider, ...model }: { params: Params; provider: string } & ModelSettings) {
 	const hold = useHeld(Controls, params, ["current"] as const);
@@ -57,9 +60,13 @@ function PickerButton({ params, provider, ...model }: { params: Params; provider
 	if (hold.kind !== "ready") return null;
 	const current = hold.held.data.current;
 	const options = current.provider === provider ? current.options : defaults;
-	const label = [options.speed === "fast" ? t("fast") : "", options.mode !== "normal" ? t(options.mode) : ""]
-		.filter(Boolean)
-		.join(" · ");
+	// Only the saved, provider-matched profile owns the footer. Never use the popup draft here.
+	const override = effortOverride(options.mode);
+	const parts: string[] = [];
+	if (options.speed === "fast") parts.push(t("fast"));
+	if (override) parts.push(t("ultraLabel", effortLabel(override)));
+	else if (options.mode !== "normal") parts.push(t(options.mode));
+	const label = parts.join(" · ");
 	async function save(next: State) {
 		if (!access || action.pending) return "failed" as const;
 		const result = await action.run((ctx) => access.save(next, ctx));
@@ -72,11 +79,13 @@ function PickerButton({ params, provider, ...model }: { params: Params; provider
 		<Popover.Root popup={popup}>
 			<Popover.Trigger
 				data-astra=""
+				className={s.trigger}
+				data-astra-override={override}
 				aria-label={`${t("controls")} · ${label || t("standard")}`}
-				render={<Button hierarchy="tertiary" />}
+				render={<Button hierarchy="tertiary" density="compact" />}
 			>
-				<BoltIcon />
-				{label || "Astra"}
+				<BoltIcon aria-hidden="true" />
+				<span>{label || "Astra"}</span>
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner side="top">
@@ -165,9 +174,16 @@ function Settings({
 	const stale = current.revision !== draft.revision;
 	const disabled = locked || pending || stale;
 	const { options } = draft;
-	const effort = level === "xhigh" ? "Extra High" : level.charAt(0).toUpperCase() + level.slice(1);
-	const overrides = options.mode === "ultra" && level !== "max";
-	const modeHelp = { normal: "normalHint", ultra: "parallel", persistent: "ongoing" } as const;
+	const override = effortOverride(options.mode);
+	const effort =
+		override && override !== level
+			? t("override", effortLabel(override), effortLabel(level))
+			: t("effort", effortLabel(level));
+	const modeHelp = {
+		normal: effortOverride(current.options.mode) ? "restoreHint" : "normalHint",
+		ultra: "parallel",
+		persistent: "ongoing",
+	} as const;
 	function change(patch: Partial<Options>) {
 		set((previous) => ({ ...previous, options: { ...previous.options, ...patch } }));
 	}
@@ -182,7 +198,7 @@ function Settings({
 				<p aria-live="polite">{t(options.speed === "fast" ? "priority" : "standardHint")}</p>
 				<Segments field="mode" options={options} disabled={disabled} change={change} />
 				<p data-astra-effort="" aria-live="polite">
-					<strong>{t(overrides ? "override" : "effort", effort)}</strong> {t(modeHelp[options.mode])}
+					<strong>{effort}</strong> {t(modeHelp[options.mode])}
 				</p>
 				<div className={s.format}>
 					<button

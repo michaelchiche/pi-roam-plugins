@@ -55,10 +55,22 @@ it("keeps Fast independent from effort and preserves structured output", () => {
 	});
 	assert.equal(body.reasoning.summary, "auto");
 });
+it("overrides both the Codex High baseline and subsequent effort updates without editing history", () => {
+	const update = { type: "configuration_update", reasoning: { effort: "high" } };
+	const source = { ...body, input: [...body.input, update] };
+	const codex = { ...model, api: "openai-codex-responses" };
+	const payload = adjust(codex, source, { ...fast, mode: "ultra" })?.payload;
+	assert.equal(payload?.service_tier, "priority");
+	assert.deepEqual(payload?.reasoning, { effort: "max", summary: "auto" });
+	assert.ok(Array.isArray(payload?.input));
+	assert.deepEqual(payload.input.at(-1), { ...update, reasoning: { effort: "max" } });
+	assert.equal(source.reasoning.effort, "high");
+	assert.equal(update.reasoning.effort, "high");
+});
 // The real Durable generation loop and pi-ai Responses encoder/stream decoder. Only fetch is fake.
 async function run(
 	t: TestContext,
-	options: Options,
+	profiles: Options | Options[],
 	answers: string[],
 	provider = model.provider,
 	maxTurns?: number,
@@ -118,13 +130,18 @@ async function run(
 			...(maxTurns ? { maxTurns } : {}),
 		},
 	});
-	await conversation.commit(
-		async (tx) => Object.assign(await tx.doc(Settings, conversation.id), { provider, options }),
-		ctx,
-	);
-	const task = await conversation.submit({ type: "input", content: "Question" }, ctx);
-	const result = await task.wait(ctx);
-	assert.equal(result.status, "done", JSON.stringify(result));
+	for (const options of Array.isArray(profiles) ? profiles : [profiles]) {
+		await conversation.commit(async (tx) => {
+			const settings = await tx.doc(Settings, conversation.id);
+			settings.revision++;
+			settings.provider = provider;
+			settings.options = { ...options };
+		}, ctx);
+		const task = await conversation.submit({ type: "input", content: "Question" }, ctx);
+		const result = await task.wait(ctx);
+		assert.equal(result.status, "done", JSON.stringify(result));
+		assert.equal((await conversation.agent(ctx)).thinkingLevel, "high");
+	}
 	return sent;
 }
 it("encodes Ultra and Fast on the wire, including mid-conversation effort updates", async (t) => {
@@ -134,6 +151,27 @@ it("encodes Ultra and Fast on the wire, including mid-conversation effort update
 	assert.deepEqual(sent?.text, { verbosity: "medium" });
 	assert.match(JSON.stringify(sent?.input), /pi__subagents__tools__spawn/);
 	assert.doesNotMatch(JSON.stringify(sent?.input), /"effort":"high"/);
+});
+it("keeps Fast and Pi High when switching from Ultra back to Normal in one conversation", async (t) => {
+	const sent = await run(
+		t,
+		[
+			{ ...fast, mode: "ultra" },
+			{ ...fast, mode: "normal" },
+		],
+		["First", "Second"],
+	);
+	// With mid-conversation effort enabled, pi-ai uses a medium baseline and the last update wins.
+	const requests = sent.map(({ service_tier, reasoning, input }) => {
+		assert.ok(Array.isArray(input));
+		const updates = input.filter((item) => item.type === "configuration_update").map((item) => item.reasoning.effort);
+		return { service_tier, reasoning, updates };
+	});
+	assert.deepEqual(requests, [
+		{ service_tier: "priority", reasoning: { effort: "max", summary: "auto" }, updates: ["max"] },
+		{ service_tier: "priority", reasoning: { effort: "medium", summary: "auto" }, updates: ["high", "high"] },
+	]);
+	assert.doesNotMatch(JSON.stringify(sent[1]?.input), /Pi Ultra/);
 });
 it("bounds voluntary continuations at two and retains the selected effort", async (t) => {
 	const sent = await run(t, { ...defaults, mode: "persistent" }, Array(4).fill(`Step\n${checkpoint}`));

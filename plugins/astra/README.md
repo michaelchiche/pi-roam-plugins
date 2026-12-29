@@ -4,6 +4,8 @@ In an existing conversation with **GPT-6.3 Astra** selected through OpenAI or Op
 
 Only **Apply** saves these choices. Until then the composer button shows the saved settings. The first request after saving uses the profile, even during an ongoing turn. **Reset** then **Apply** restores the provider defaults. Close without applying to discard the draft.
 
+For example, with **High** selected in Pi, applying **Fast + Ultra · Pi** changes the button to **Fast · Ultra (Max)**. Max is the effort requested, not another setting to choose. Astra hides the redundant High control only in that conversation’s footer while Ultra applies. Switch back to **Normal** or **Persistent · Pi** and apply to see High again. The model picker and favorites stay available throughout.
+
 ## What changes
 
 - **Speed.** Standard leaves the existing request alone. Fast asks for `service_tier: "priority"`, independently of reasoning effort. This is a request, not proof of delivery. [Codex usage](https://developers.openai.com/codex/pricing/#speed-multipliers) is typically doubled. [API pricing, availability and downgrades](https://developers.openai.com/api/docs/guides/fast-mode/) depend on the account. Pi’s cost estimate may not reflect the amount billed. There is no Ultrafast for this model.
@@ -22,4 +24,4 @@ Only people with Configure permission can save. The profile is shared within the
 
 With Pi Roam 1.12.0, run `pi-roam plugin install "$PWD"` from this folder, then apply in Plugins. No runtime packages or model sign-in are added. Disable and apply to remove the controls and request hooks; this does not erase stored settings.
 
-For development use Node 26.15.1, `npm install --ignore-scripts --no-package-lock`, `npm run check`, `npm test` and `CHROMIUM_BIN=/path/to/chromium npm run test:browser`. Tests exercise Durable and the Responses encoder with simulated transport. The desktop and phone test substitutes the shipped test provider’s identifiers in a temporary plugin copy, without an OpenAI request. It exercises mouse, keyboard and emulated touch, including native dropdown opening, draft cancellation, saving and reset.
+For development use Node 26.15.1, `npm install --ignore-scripts --no-package-lock`, `npm run check`, `npm test` and `CHROMIUM_BIN=/path/to/chromium npm run test:browser`. Tests exercise Durable and the Responses encoder with simulated transport. The desktop and phone test substitutes the shipped test provider’s identifiers in a temporary plugin copy, without an OpenAI request. It exercises mouse, keyboard and emulated touch, including native dropdown opening, draft cancellation, saving and reset. The footer test checks text alignment and effort visibility when changing providers and modes. On SDK upgrades check the picker’s `data-providers-thinking` and paired read-only `data-providers-picker` marks, including with Model favorites: Astra styles these in place rather than replacing `ModelPicker`.

@@ -12,6 +12,10 @@ export const Options = obj({
 });
 export type Options = Static<typeof Options>;
 export const defaults: Options = { speed: "standard", mode: "normal", detail: "default", summary: "default" };
+// The composer and request encoder must agree on when Pi's saved level stops applying.
+export function effortOverride(mode: Options["mode"]) {
+	return mode === "ultra" ? "max" : undefined;
+}
 const State = obj({ revision: int({ min: 0 }), provider: str({ max: 200 }), options: Options });
 export type State = Static<typeof State>;
 export const Controls = astra.remote("controls", {

@@ -1,3 +1,27 @@
+/* Like the adjacent ghost pickers, align the text baseline, not the bottom of the bolt.
+   Elanor compact density extends the hit target without adding to the footer height. */
+.trigger[data-astra] {
+	align-items: baseline;
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	padding-block: var(--semantic-dimension-border-width-default);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+}
+.trigger > svg {
+	align-self: center;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+/* Pi 1.12 and Model favorites share these marks. Hide only this composer's effort,
+   including the second read-only value, without replacing the model picker. */
+[data-composer-footer]:has(.trigger[data-astra-override]) [data-providers-thinking],
+[data-composer-footer]:has(.trigger[data-astra-override])
+	[data-providers-picker="read"]
+	+ [data-providers-picker="read"] {
+	display: none;
+}
+
 /* Keep the actions in place as the format controls open. Elanor positions the popup. */
 .popup[data-astra-popup] {
 	inline-size: min(24rem, calc(100vw - 24px));
@@ -54,6 +78,8 @@
 	color: var(--semantic-color-text-secondary);
 }
 .body p {
+	/* Avoid moving Apply during a change between one- and two-line hints. */
+	min-block-size: 2lh;
 	margin-block-start: 0.4375rem;
 }
 .body p strong {

@@ -1,4 +1,4 @@
-import { MODEL, type Options } from "./own.ts";
+import { effortOverride, MODEL, type Options } from "./own.ts";
 
 type Target = { id: string; api: string; provider: string };
 export function supported(model: Target) {
@@ -39,10 +39,11 @@ export function adjust(model: Target, body: unknown, options: Options, left = 0)
 	}
 	if (mode !== "normal") {
 		const input: unknown[] = [...body.input];
-		if (mode === "ultra") {
+		const effort = effortOverride(mode);
+		if (effort) {
 			// Both the request baseline and later effort updates affect the final turn.
 			if (record(reasoning.experimental) && reasoning.experimental.persistent) return;
-			reasoning.effort = "max";
+			reasoning.effort = effort;
 			payload.reasoning = reasoning;
 			for (const [i, item] of input.entries()) {
 				if (
@@ -51,7 +52,7 @@ export function adjust(model: Target, body: unknown, options: Options, left = 0)
 					record(item.reasoning) &&
 					"effort" in item.reasoning
 				) {
-					input[i] = { ...item, reasoning: { ...item.reasoning, effort: "max" } };
+					input[i] = { ...item, reasoning: { ...item.reasoning, effort } };
 				}
 			}
 		}
