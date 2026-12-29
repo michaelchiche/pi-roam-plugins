@@ -3,8 +3,9 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, QUERY_MAX } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { SessionSearch } from "@earendil-works/pi-roam/v1/search";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -18,6 +19,7 @@ import {
 	SHOTS,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
+	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { PrefixSearch } from "../own.ts";
 
@@ -115,9 +117,52 @@ it("finds prompts even when the session title does not contain the search term",
 			acceptLanguage: "en-US,en",
 		});
 		await page.open(`/w/${workspace}/${project}/${session}?app=pi.coding.app`);
-		await b.type("[data-message]", "Can we use Microsoft Flint for the charts?");
+		const prompt = "Can we use Microsoft Flint for the charts? 压缩图表，测试。";
+		await b.type("[data-message]", prompt);
 		await b.click("[data-composer-send]");
 		await b.wait(`document.querySelector('[data-transcript-answer-foot]')`);
+
+		const client = await server.client(by, context);
+		await client.root(async (ctx) => {
+			const exact = await ctx.get(SessionSearch, {});
+			const prefix = await ctx.get(PrefixSearch, {});
+			const lookup = (query: string, limit = 10) => prefix.search({ query, limit }, ctx);
+			// Wait for pi.search to commit both messages, not just for the page to render them.
+			await t.waitFor(async () => assert.equal((await exact.search({ query: "Flint", limit: 10 }, ctx)).length, 2), {
+				timeout: 10000,
+			});
+			assert.deepEqual(await exact.search({ query: "Flin", limit: 10 }, ctx), []);
+			assert.equal((await lookup("Flin")).length, 2);
+			assert.equal((await lookup("Flin", 1)).length, 1);
+			for (const limit of [0, 101]) await assert.rejects(async () => lookup("Flin", limit), { code: "invalid" });
+			await assert.rejects(async () => lookup("x".repeat(QUERY_MAX + 1)), { code: "invalid" });
+			assert.deepEqual(await lookup("Flint"), []);
+			const found = await lookup("micro flin");
+			assert.equal(found.length, 1);
+			assert.equal(found[0]?.session, session);
+			assert.equal(found[0]?.role, "user");
+			assert.equal(found[0]?.snippet, prompt);
+			assert.deepEqual(await exact.search({ query: "缩图", limit: 10 }, ctx), found);
+			assert.deepEqual(await lookup("缩图"), []);
+			assert.deepEqual(await lookup("压缩 flin"), found);
+			assert.deepEqual(await lookup("图表测试 flin"), []);
+		}, context);
+
+		// A viewer of the project cannot read its private session. Reuse the same service across role changes.
+		const visitor = await person(server, { name: "Visitor", in: [workspace], role: "viewer" }, context);
+		const guest = await server.client(visitor, context);
+		const store = await thingsStore(server.host, context);
+		await guest.root(async (ctx) => {
+			const prefix = await ctx.get(PrefixSearch, {});
+			const lookup = () => prefix.search({ query: "micro flin", limit: 1 }, ctx);
+			const target = { workspace: session, party: { kind: "person", person: visitor.person } } as const;
+			const source = { kind: "manual" } as const;
+			assert.deepEqual(await lookup(), []);
+			await store.setRole({ ...target, role: "viewer", source, by: source }, context);
+			assert.equal((await lookup())[0]?.snippet, prompt);
+			await store.unsetRole(target, context);
+			assert.deepEqual(await lookup(), []);
+		}, context);
 		for (const phone of [false, true]) {
 			if (phone) {
 				await b.size(PHONE);
@@ -129,24 +174,7 @@ it("finds prompts even when the session title does not contain the search term",
 			const native = '[data-command-menu] a[href*="~entry"]';
 			await b.wait(`document.querySelector('${native}')`);
 			assert.match(await b.text(native), /Microsoft Flint/);
-			if (!phone) {
-				const visitor = await person(server, { name: "Visitor", in: [workspace], role: "viewer" }, context);
-				for (const as of [by, visitor]) {
-					const client = await server.client(as, context);
-					const lookup = (query: string) =>
-						client.root(
-							async (ctx) => (await ctx.get(PrefixSearch, {})).search({ query, limit: 10 }, ctx),
-							context,
-						);
-					const found = await lookup("micro flin");
-					assert.equal(found.length, as === by ? 1 : 0);
-					if (as === by) {
-						assert.equal(found[0]?.session, session);
-						assert.equal(found[0]?.role, "user");
-						assert.equal((await lookup("flint")).length, 0);
-					}
-				}
-			}
+			assert.match(await b.text(native), /压缩图表，测试/);
 			await b.screenshot(join(SHOTS, phone ? "native-mobile.png" : "native-desktop.png"));
 			if (!phone) {
 				await b.click(native);

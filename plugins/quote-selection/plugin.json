@@ -3,5 +3,5 @@
 	"name": "satochiche.quote",
 	"version": "0.1.0",
 	"title": "Quote a reply",
-	"description": "Quote part of a reply here or in a new private session, with or without recent context."
+	"description": "Quote a passage here or continue from a reply in a new private discussion with optional recent context."
 }

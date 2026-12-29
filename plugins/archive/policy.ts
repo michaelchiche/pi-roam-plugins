@@ -20,13 +20,31 @@ const unresolved =
 	/\?|\b(?:mais|sauf|reste|restent|encore|ensuite|prochaine etape|a faire|a suivre|a (?:re)?voir|a (?:re)?tester|a valider|a confirmer|a fusionner|a relire|attends?|attente|en cours|en suspens|pour l'instant|si tu|a toi|je continue|je poursuis|je lance|je reviens|je te tiens|je vais|je peux|il faut|tu peux|dois|faut|bloqu\w*|echec\w*|echoue\w*|impossible|non|pas|jamais|sans|probleme|erreur\w*|partiel\w*|brouillon|provisoire|propos\w*|revue|review|pending|waiting|awaiting|still|next|todo|to do|i'll|i will|if you|let me know|but|need\w*|should|not|cannot|failed|failure|error\w*|draft|open|in progress|ongoing|blocked|unresolved|remaining|discussion archivee|conversation archived)\b|n't\b/;
 const openPr = /\b(?:pr|pull request|mr)\b.{0,70}\b(?:ouvert\w*|creee?|pre[tv]\w*|publiee?|opened|ready|created)\b/;
 const archivePrompt = /\b(?:archiver|archive) (?:ce|cette|la|the|this)\b/;
-// A successful test summary may contain words such as “échec” or “error”.
+// Cancel only specific, negated status phrases. A following clause can still report
+// outstanding work, including in an answer accompanied by a completion signal.
 function statusText(text: string) {
-	return text.replace(/\b(?:0|aucun|aucune|zero|sans|no) (?:echecs?|erreurs?|failures?|errors?|failed)\b/g, "ok");
+	return text
+		.replace(/[*`]/g, "")
+		.replace(/\b(?:0|aucun|aucune|zero|sans|no) (?:echecs?|erreurs?|failures?|errors?|failed)\b/g, "ok")
+		.replace(
+			/\b(?:(?:il )?ne reste (?:plus )?)?rien (?:d'autre )?a (?:faire|confirmer|valider|tester|deployer|fusionner)\b/g,
+			"ok",
+		)
+		.replace(/\b(?:aucun(?:e)?|0) (?:actions?|taches?|tests?|decisions?|revues?) (?:en attente|en cours)\b/g, "ok")
+		.replace(/\bsans (?:redemarrage|interruption)\b/g, "ok")
+		.replace(/\b(?:nothing (?:left )?to do|no pending (?:tasks|actions|reviews))\b/g, "ok");
 }
+const outstanding =
+	/\b(?:il (?:me |te |nous )?reste|il faut encore|a faire|a deployer|revue (?:est )?(?:necessaire|requise)|ne (?:fonctionne|marche) (?:pas|plus)|review (?:is )?(?:needed|required)|still to do)\b/;
 function clear(text: string) {
 	const status = statusText(text);
-	return text.length > 0 && text.length <= 6000 && !unresolved.test(status) && !openPr.test(status);
+	return (
+		text.length > 0 &&
+		text.length <= 6000 &&
+		!outstanding.test(status) &&
+		!unresolved.test(status) &&
+		!openPr.test(status)
+	);
 }
 export function closes(request: string, previous: string, reply: string, usedTool: boolean) {
 	const input = normalize(request);
@@ -92,6 +110,7 @@ function contradictsReport(reply: string) {
 	const text = statusText(normalize(reply).replace(/[*_`]/g, ""));
 	return (
 		archivePrompt.test(text) ||
+		outstanding.test(text) ||
 		openPr.test(text) ||
 		/\b(?:(?:pas|non) (?:encore )?(?:termine|fusionne|deploye|verifie)e?|not (?:yet )?(?:done|merged|deployed|verified))\b/.test(
 			text,
@@ -156,7 +175,7 @@ export function candidate(
 			return closes(first.text, finalText(entries[i - 1]), answer, tool) ? offer : undefined;
 		}
 		// Durable records its prompt after the first input and again when it changes.
-		if (reported && entry.kind === "pi.system" && m?.role === "system") continue;
+		if (entry.kind === "pi.system" && m?.role === "system") continue;
 		// A stale or incomplete report must not count as ordinary tool use for the merge fallback.
 		if (m?.role === "toolResult") {
 			if (m.isError !== false || m.toolName === COMPLETION_TOOL) return;

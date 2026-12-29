@@ -26,3 +26,8 @@
 .offer [role="alert"] {
 	color: var(--semantic-color-text-negative);
 }
+.command {
+	font: 0.8125rem / 1.45 var(--semantic-font-family-ui);
+	color: var(--semantic-color-text-primary);
+	padding-block: 4px;
+}

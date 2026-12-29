@@ -107,6 +107,18 @@ it(
 				);
 				await twoFrames();
 			};
+			const fork = "[data-transcript-quote] + [data-quote-continue]";
+			await b.wait(`document.querySelector('${fork}')`);
+			// Leaving without ever opening the sheet must not report an unused parent info subscription.
+			await page.open(`/w/${workspace}/${session}?app=pi.coding.app`);
+			await b.wait(`document.querySelector('${fork}')`);
+			assert.deepEqual(b.errors, []);
+			await b.evaluate(`document.querySelector('${fork}').focus()`);
+			await b.enter();
+			await b.wait("document.querySelector('[data-quote-sheet]')");
+			await b.escape();
+			await b.wait("!document.querySelector('[data-quote-sheet]')");
+			await b.screenshot(join(SHOTS, "continue-desktop.png"));
 			await select("[data-transcript-user]");
 			assert.equal(await b.evaluate(`!!${visible}`), false);
 			await select("[data-transcript-markdown] strong");
@@ -118,11 +130,13 @@ it(
 				await b.evaluate(
 					`Object.defineProperty(navigator, 'languages', { configurable: true, value: ['${locale}'] }); window.dispatchEvent(new Event('languagechange'))`,
 				);
-				await b.wait(`${visible}?.innerText === '${label}'`);
+				await b.wait(`document.querySelector('${fork}').getAttribute('aria-label') === '${label}'`);
 			};
-			await language("fr-CA", "Citer");
+			await language("fr-CA", "Continuer dans une nouvelle discussion");
+			assert.equal(await b.text(button), "Citer");
 			assert.equal(await b.text("[data-quote-discussion]"), "Nouvelle discussion");
-			await language("en", "Quote");
+			await language("en", "Continue in a new discussion");
+			assert.equal(await b.text(button), "Quote");
 			await b.escape();
 			await b.wait(`!${visible}`);
 			await b.type("[data-message]", "One detail.");
@@ -175,6 +189,43 @@ it(
 			await b.escape();
 			await b.wait(`!document.querySelector('[data-quote-sheet]')`);
 			assert.match(await b.text("[data-message]"), /Keep this draft/);
+			// Continue from the first of two replies, without selecting text.
+			await language("fr", "Continuer dans une nouvelle discussion");
+			await b.wait(`document.querySelectorAll('${fork}').length === 2`);
+			await b.click(fork);
+			await b.wait("document.querySelector('[data-quote-preview]')");
+			assert.equal(await b.text("[data-quote-preview]"), "Moi : How should we open our hiking guide?");
+			assert.match(await b.text("[data-quote-sheet] blockquote"), /Save the packing checklist/);
+			await twoFrames();
+			await b.screenshot(join(SHOTS, "continue-phone.png"));
+			await b.click("[data-quote-context]");
+			await b.wait("!document.querySelector('[data-quote-preview]')");
+			await b.escape();
+			await b.wait("!document.querySelector('[data-quote-sheet]')");
+			assert.match(await b.text("[data-message]"), /Keep this draft/);
+			await language("en", "Continue in a new discussion");
+			await b.click(fork);
+			await b.wait(
+				"document.querySelector('[data-quote-preview]') && document.querySelector('[data-quote-create]:enabled')",
+			);
+			await b.click("[data-quote-create]");
+			await b.wait(
+				`!location.pathname.includes('${session}') && document.querySelectorAll('[data-message] [data-chip-kind=quote]').length === 2`,
+			);
+			assert.equal(await b.evaluate("document.querySelectorAll('[data-transcript-user]').length"), 0);
+			await b.call("Input.insertText", { text: "Try a different approach." });
+			await b.click("[data-composer-send]");
+			await b.wait(`document.querySelector('${code}')`);
+			const continued = JSON.stringify(JSON.parse(await b.text(code)).content);
+			assert.match(
+				continued,
+				/How should we open our hiking guide\?.*Assistant’s reply.*Start with a map of the trail.*Save the packing checklist.*Try a different approach/,
+			);
+			assert.doesNotMatch(continued, /One detail|What should it show|Keep this draft/);
+			await b.back();
+			await b.wait(
+				`location.pathname.includes('${session}') && document.querySelector('[data-message]')?.textContent.includes('Keep this draft') && document.querySelectorAll('${fork}').length === 2`,
+			);
 			for (const include of [false, true]) {
 				if (include) await b.size(DESKTOP);
 				await openSheet();
@@ -216,6 +267,7 @@ it(
 					1,
 				);
 			}
+			assert.deepEqual(b.errors, []);
 		} finally {
 			await page.close(context);
 		}

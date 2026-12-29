@@ -3,6 +3,7 @@ import { mayMake, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ConversationChoice, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	CallSplitIcon,
 	ChatBubbleIcon,
 	CheckRow,
 	ErrorLine,
@@ -55,13 +56,14 @@ export function useDiscussion({ session, conversation }: Source) {
 	const { t } = useMessages(messages);
 	const own = useWorkspace(session, ["info"]);
 	const parentId = own.kind === "ready" ? (own.held.data.info.parent ?? undefined) : undefined;
-	const parent = useWorkspace(parentId, ["info"]);
+	const [proposal, setProposal] = useState<{ excerpt: string; chip: Chip; context: string; whole: boolean }>();
+	// Outside the sheet only the parent’s permissions are needed, not its name.
+	const parent = useWorkspace(parentId, proposal ? ["info"] : []);
 	const place = parent.kind === "ready" ? parent.held : undefined;
 	const makes = useWatch(place?.can.present?.makes);
 	const make = makes && mayMake(makes, SessionWorkspace) ? place?.can.make : undefined;
 	const action = useAction(make);
 	const links = useLinks();
-	const [proposal, setProposal] = useState<{ excerpt: string; chip: Chip; context: string }>();
 	const choice = useHeld(ConversationChoice, { session, conversation }, ["model"]);
 	const nearest = useNearestDefaults(parentId ?? session);
 	const offered = useSessionModels(proposal && make ? parentId : undefined, "new");
@@ -77,11 +79,14 @@ export function useDiscussion({ session, conversation }: Source) {
 		},
 		[],
 	);
-	function prepare(text: string, body: Element) {
-		const chip = quoteChip(text, t);
+	function prepare(body: HTMLElement, selection?: string) {
+		const whole = selection === undefined;
+		const excerpt = selection ?? body.innerText;
+		const chip = quoteChip(excerpt, t, whole ? "reply" : "excerpt");
 		if (!chip) return;
-		setInclude(false);
-		setProposal({ excerpt: text, chip, context: recentContext(body, text, t) });
+		const context = recentContext(body, selection, t);
+		setInclude(whole && !!context);
+		setProposal({ excerpt, chip, context, whole });
 		active.current = chip;
 	}
 	async function create(close: () => void) {
@@ -92,13 +97,16 @@ export function useDiscussion({ session, conversation }: Source) {
 		if (result.kind !== "done" || active.current !== proposal.chip) return;
 		const { workspace } = result.value;
 		const chips = [proposal.chip];
-		if (include && proposal.context)
-			chips.push({
+		if (include && proposal.context) {
+			const context: Chip = {
 				kind: "quote",
 				id: `quote:context:${crypto.randomUUID()}`,
 				label: t("contextLabel"),
-				text: `${t("context")}\n${proposal.context}`,
-			});
+				text: `${t(proposal.whole ? "previous" : "context")}\n${proposal.context}`,
+			};
+			if (proposal.whole) chips.unshift(context);
+			else chips.push(context);
+		}
 		pending.set(workspace, chips);
 		window.setTimeout(() => pending.delete(workspace), 60000);
 		close();
@@ -106,9 +114,9 @@ export function useDiscussion({ session, conversation }: Source) {
 	}
 	const sheet = proposal && (
 		<RowSheet
-			title={t("newDiscussion")}
-			line={t("destination", place?.data.info.name || "Global")}
-			Icon={ChatBubbleIcon}
+			title={t(proposal.whole ? "continueTitle" : "newDiscussion")}
+			line={t("destination", (place && "info" in place.data && place.data.info.name) || "Global")}
+			Icon={proposal.whole ? CallSplitIcon : ChatBubbleIcon}
 			onClose={() => {
 				active.current = undefined;
 				setProposal(undefined);
@@ -122,7 +130,7 @@ export function useDiscussion({ session, conversation }: Source) {
 						<RowList>
 							<CheckRow
 								label={t("include")}
-								description={t("contextLimit")}
+								description={t(proposal.whole ? "previousLimit" : "contextLimit")}
 								checked={include}
 								disabled={action.pending}
 								onChange={setInclude}

@@ -172,6 +172,18 @@
 	cursor: pointer;
 }
 
+.heading,
+.row,
+.load,
+.toggle,
+.note {
+	padding-inline: 0.75rem;
+}
+
+.toggle {
+	box-sizing: border-box;
+}
+
 .row,
 .load,
 .toggle {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { SearchHit } from "@earendil-works/pi-roam/v1/search";
+import { GAP_TOKEN, type IndexFormat } from "./prefix.ts";
 
 const FROM = `FROM message_search JOIN messages m ON m.rowid=message_search.rowid WHERE message_search MATCH ?`;
 // SQLite's FTS5 rank is BM25. Restrict results to live, readable sessions before LIMIT or snippet extraction.
@@ -16,7 +17,13 @@ export function candidates(db: DatabaseSync, match: string) {
 		.all(match)
 		.map((row) => row.session as SessionId);
 }
-export function ranked(db: DatabaseSync, match: string, visible: readonly SessionId[], limit: number) {
+export function ranked(
+	db: DatabaseSync,
+	match: string,
+	visible: readonly SessionId[],
+	limit: number,
+	format: IndexFormat,
+) {
 	if (!visible.length) return [];
 	const marker = randomUUID();
 	const rows = db.prepare(RANKED).all({ marker }, match, JSON.stringify(visible), limit) as unknown as Omit<
@@ -24,19 +31,24 @@ export function ranked(db: DatabaseSync, match: string, visible: readonly Sessio
 		"place"
 	>[];
 	return rows.map((row) => {
-		const text = row.snippet.replaceAll(marker, "");
-		const start = text.length > 300 ? Math.max(0, row.snippet.indexOf(marker) - 48) : 0;
+		// Strip format 2's synthetic gaps and token breaks before calculating the excerpt's offsets.
+		const marked = format === 2 ? row.snippet.replaceAll(GAP_TOKEN, "").replaceAll("\u001f", "") : row.snippet;
+		const text = marked.replaceAll(marker, "");
+		const start = text.length > 300 ? Math.max(0, marked.indexOf(marker) - 48) : 0;
 		return { ...row, snippet: ((start ? "…" : "") + text.slice(start)).slice(0, 300).toWellFormed() };
 	});
 }
 
 // pi.search owns this derived file. Never create it, update it or try to repair it on format changes.
-export async function readIndex<T>(file: string, read: (db: DatabaseSync) => Promise<T>) {
-	const db = new DatabaseSync(file, { readOnly: true });
+export async function readIndex<T>(file: string, read: (db: DatabaseSync, format: IndexFormat) => Promise<T>) {
 	try {
-		if (db.prepare("PRAGMA user_version").get()?.user_version !== 1) return null;
-		return await read(db);
-	} finally {
-		db.close();
+		using db = new DatabaseSync(file, { readOnly: true });
+		const format = db.prepare("PRAGMA user_version").get()?.user_version;
+		if (format !== 1 && format !== 2) return null;
+		return await read(db, format);
+	} catch (error) {
+		// The optional index can be missing or unavailable. Don't swallow cancellations or access errors.
+		if (error instanceof Error && "code" in error && error.code === "ERR_SQLITE_ERROR") return null;
+		throw error;
 	}
 }

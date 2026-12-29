@@ -1,0 +1,91 @@
+/* Unlayered to override Elanor. Match the root by CSS module name, not its hash. */
+[class*="markdown-module_root"] :is(h1, h2, h3, h4, h5, h6) {
+	line-height: 1.2;
+	scroll-margin-block-start: 1.5rem;
+}
+[class*="markdown-module_root"] h1 {
+	font-size: 1.65em;
+	font-weight: 700;
+	margin-block: 1.4em 0.6em;
+	padding-block-end: 0.3em;
+	border-block-end: 2px solid var(--semantic-color-border-primary);
+}
+[class*="markdown-module_root"] h2 {
+	font-size: 1.35em;
+	font-weight: 600;
+	margin-block: 1.8em 0.6em;
+	padding-inline-start: 0.55em;
+	border-inline-start: 4px solid var(--semantic-color-border-information);
+}
+[class*="markdown-module_root"] h3 {
+	font-size: 1.15em;
+	font-weight: 600;
+	margin-block: 1.4em 0.4em;
+}
+[class*="markdown-module_root"] h4 {
+	font-size: 1.05em;
+	font-weight: 600;
+	margin-block: 1.2em 0.3em;
+}
+[class*="markdown-module_root"] :is(h1, h2, h3, h4):first-child {
+	margin-block-start: 0.2em;
+}
+[class*="markdown-module_root"] strong {
+	font-weight: 650;
+}
+[class*="markdown-module_root"] hr {
+	border: 0;
+	border-block-start: 1px dashed var(--semantic-color-border-secondary);
+	margin-block: 1.6em;
+}
+[class*="markdown-module_root"] blockquote {
+	margin-inline-start: 0;
+	padding-inline-start: 0.9em;
+	border-inline-start: 3px solid var(--semantic-color-border-information);
+	color: var(--semantic-color-text-secondary);
+}
+/* The border replaces Elanor's decorative quote in the narrower gutter. */
+[class*="markdown-module_root"] blockquote::before {
+	content: none;
+}
+[class*="markdown-module_root"] table {
+	font-size: 0.95em;
+}
+[class*="markdown-module_root"] thead th {
+	font-weight: 650;
+	border-block-end: 2px solid var(--semantic-color-border-primary);
+}
+[class*="markdown-module_root"] tbody tr:nth-child(even) {
+	background-color: var(--semantic-color-background-fill-secondary);
+}
+
+/* Hide the original only once the portal contains the rendered message. */
+p:has(+ .sent:not(:empty)) {
+	display: none;
+}
+.sent {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+	--semantic-typography-code-primary: var(--semantic-typography-code-secondary);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	tab-size: 2;
+}
+.sent [class*="markdown-module_root"] :is(h1, h2, h3, h4) {
+	margin-block: 0.9em 0.35em;
+	padding: 0;
+	border: 0;
+	text-wrap: balance;
+}
+.sent [class*="markdown-module_root"] :is(h1, h2, h3, h4):first-child {
+	margin-block-start: 0;
+}
+.sent [class*="markdown-module_root"] h1 {
+	font-size: 1.35em;
+}
+.sent [class*="markdown-module_root"] h2 {
+	font-size: 1.2em;
+}
+.sent :is(th, td) {
+	overflow-wrap: normal;
+}
