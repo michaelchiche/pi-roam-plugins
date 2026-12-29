@@ -15,6 +15,7 @@ function provider(name: string, ...models: string[]): ProviderRows {
 			model: ids.model(name),
 			name,
 			reasoning: true,
+			thinkingLevels: ["low", "medium", "high"],
 			contextWindow: 128000,
 			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		})),

@@ -2,7 +2,7 @@
 
 Adds a page-wide stylesheet for Markdown in documents, replies and comments. Headings have distinct levels, quotes have a side rule, and table headers and alternating rows are easier to distinguish. Colors follow the light or dark theme.
 
-No configuration, tools or extra runtime packages are needed. Install the folder as described in the [catalog](../../README.md). To customize the rules, edit `web.tsx`. Run `npm run check` and `npm test` against Pi Roam 1.10.0 to verify the selectors with real Markdown markup.
+No configuration, tools or extra runtime packages are needed. Install the folder as described in the [catalog](../../README.md). To customize the rules, edit `web.tsx`. Run `npm run check` and `npm test` against Pi Roam 1.12.0 to verify the selectors with real Markdown markup.
 
 ## Français · Markdown lisible
 
@@ -14,4 +14,4 @@ le vôtre.
 
 Aucun réglage, aucun outil, aucun kind. Le style est dans `web.tsx` : c'est là qu'il s'ajuste.
 
-Développement : avec le SDK Pi Roam 1.10.0, `npm run check` et `npm test`. Le test de page rend un vrai bloc Elanor : si le préfixe de classe du Markdown change à la mise à jour, les assertions sur les titres et les tableaux le signalent.
+Développement : avec le SDK Pi Roam 1.12.0, `npm run check` et `npm test`. Le test de page rend un vrai bloc Elanor : si le préfixe de classe du Markdown change à la mise à jour, les assertions sur les titres et les tableaux le signalent.

@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { Markdown } from "@earendil-works/elanor-markdown/react";
-import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import facet from "../web.tsx";
+import { closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 
 it("styles real Elanor Markdown without touching other headings and releases the page stylesheet", async () => {
-	const page = await pageStandIns({ facets: [{ name: "satochiche.readable-markdown", facet }] }, ctx);
+	const page = await componentPage({});
 	try {
 		page.render(
 			<>
@@ -21,7 +19,7 @@ it("styles real Elanor Markdown without touching other headings and releases the
 		assert.equal(window.getComputedStyle(page.screen.getByRole("columnheader")).fontWeight, "650");
 		assert.deepEqual(page.errors, []);
 	} finally {
-		await page.close(ctx);
+		await closePage();
 	}
 	assert.equal(document.querySelector("style[data-readable-markdown]"), null);
 });

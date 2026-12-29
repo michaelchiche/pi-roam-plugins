@@ -48,7 +48,7 @@ Shortcuts use Pi’s commands, focus scopes and preferences. Toggling the sideba
 
 ## Local verification
 
-Use Node.js ≥ 26.15.1 and Pi Roam SDK 1.10.0. With the catalog’s development dependencies available, run these commands from this directory:
+Use Node.js ≥ 26.15.1 and Pi Roam SDK 1.12.0. With the catalog’s development dependencies available, run these commands from this directory:
 
 ```sh
 npm run check

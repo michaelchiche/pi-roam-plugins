@@ -4,7 +4,7 @@ Select the star next to a model to pin it without changing your active model. Se
 
 Favorites are stored per user and device in the browser. Provider IDs distinguish models with the same name. The plugin does not contact providers or change the **Change model…** command.
 
-Requires Pi Roam 1.10.0, Node.js ≥ 26.15.1 and `patch`. Run `npm install --ignore-scripts` and `npm run assets` in this folder before installing it with `pi-roam plugin install "$PWD"`.
+Requires Pi Roam 1.12.0, Node.js ≥ 26.15.1 and `patch`. Run `npm install --ignore-scripts` and `npm run assets` in this folder before installing it with `pi-roam plugin install "$PWD"`.
 
 The SDK has no per-row extension point. The build prepares a local copy of its picker and applies `scripts/picker.patch` without changing Pi Roam or `node_modules`. Check this patch and regenerate the assets after each SDK upgrade. Disable the plugin to restore the native picker.
 
@@ -16,7 +16,7 @@ Les favoris sont enregistrés dans le navigateur par Pi Roam, par personne et pa
 
 ### Installation
 
-Pi Roam 1.10.0, Node ≥ 26.15.1 et `patch` requis. Depuis ce dossier :
+Pi Roam 1.12.0, Node ≥ 26.15.1 et `patch` requis. Depuis ce dossier :
 
 ```sh
 npm install --ignore-scripts
