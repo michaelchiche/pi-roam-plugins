@@ -120,6 +120,9 @@ function Settings({
 					{t(field)}
 					<select
 						data-astra-field={field}
+						// React bubbles through the portal to the composer’s keepFocus, which otherwise
+						// cancels the native select popup. Keep the browser’s default mouse action.
+						onMouseDown={(event) => event.stopPropagation()}
 						value={options[field]}
 						disabled={disabled}
 						onChange={(event) => set({ ...draft, options: { ...options, [field]: event.target.value } })}

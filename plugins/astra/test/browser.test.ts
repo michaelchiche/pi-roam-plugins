@@ -65,10 +65,33 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 		await b.wait(`document.querySelector('[data-astra]')?.getAttribute('aria-label')?.includes('Réglages Astra')`);
 	};
 	const field = (key: string) => `document.querySelector('[data-astra-field="${key}"]')`;
-	const pick = async (key: string, value: string) => {
+	// Warnings change the height. Let the popover re-anchor before clicking its next field.
+	const reanchor = async () => {
 		await b.evaluate(
-			`(()=>{const el=${field(key)};el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`,
+			`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))`,
 		);
+	};
+	const pick = async (key: string, value: string) => {
+		await reanchor();
+		await b.click(`[data-astra-field="${key}"]`);
+		// A synthetic change event bypasses the composer's preventDefault on mousedown.
+		assert.equal(await b.evaluate(`${field(key)}.matches(":open")`), true, `open ${key}`);
+		await b.escape();
+		assert.equal(await b.evaluate(`document.activeElement===${field(key)}`), true, `focus ${key}`);
+		const steps = await b.evaluate<number>(
+			`Array.from(${field(key)}.options).findIndex(o=>o.value===${JSON.stringify(value)})-${field(key)}.selectedIndex`,
+		);
+		assert.notEqual(steps, 0);
+		const down = steps > 0;
+		for (let i = 0; i < Math.abs(steps); i++)
+			for (const type of ["keyDown", "keyUp"])
+				await b.call("Input.dispatchKeyEvent", {
+					type,
+					key: down ? "ArrowDown" : "ArrowUp",
+					code: down ? "ArrowDown" : "ArrowUp",
+					windowsVirtualKeyCode: down ? 40 : 38,
+				});
+		assert.equal(await b.evaluate(`${field(key)}.value`), value);
 	};
 	await b.settled("[data-astra]");
 	await french();
@@ -78,13 +101,11 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await pick("speed", "fast");
 	await pick("mode", "ultra");
 	await pick("detail", "medium");
+	await pick("summary", "detailed");
 	await b.wait(`document.querySelector('[data-astra-options]').innerText.includes('Max')`);
 	await b.settled("[data-astra-popup]");
 	await b.screenshot(join(SHOTS, "astra-desktop.png"));
-	// Removing a warning changes the height; wait for the positioner to re-anchor above the footer.
-	await b.evaluate(
-		`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))`,
-	);
+	await reanchor();
 	await b.click("[data-astra-apply]");
 	await b.wait(
 		`document.querySelector('[data-astra]').innerText.includes('Fast') && !document.querySelector('[data-astra-options]')`,
@@ -99,7 +120,12 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await b.click("[data-astra]");
 	await b.settled("[data-astra-popup]");
 	assert.equal(await b.evaluate(`${field("detail")}.value`), "medium");
+	assert.equal(await b.evaluate(`${field("summary")}.value`), "detailed");
+	await pick("speed", "standard");
+	await pick("speed", "fast");
 	await pick("mode", "persistent");
+	await pick("detail", "low");
+	await pick("summary", "auto");
 	await b.wait(`document.querySelector('[data-astra-options]').innerText.includes('24')`);
 	await b.settled("[data-astra-popup]");
 	await b.screenshot(join(SHOTS, "astra-phone.png"));
@@ -112,10 +138,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await b.click("[data-astra-reset]");
 	await b.wait(`${field("speed")}.value==="standard"`);
 	await b.settled("[data-astra-popup]");
-	// Removing a warning changes the height; wait for the positioner to re-anchor above the footer.
-	await b.evaluate(
-		`new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))`,
-	);
+	await reanchor();
 	await b.click("[data-astra-apply]");
 	await b.wait(
 		`document.querySelector('[data-astra]').innerText.includes('Astra') && !document.querySelector('[data-astra-options]')`,
