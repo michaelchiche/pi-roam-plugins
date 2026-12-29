@@ -56,13 +56,14 @@ export function useDiscussion({ session, conversation }: Source) {
 	const { t } = useMessages(messages);
 	const own = useWorkspace(session, ["info"]);
 	const parentId = own.kind === "ready" ? (own.held.data.info.parent ?? undefined) : undefined;
-	const parent = useWorkspace(parentId, ["info"]);
+	const [proposal, setProposal] = useState<{ excerpt: string; chip: Chip; context: string; whole: boolean }>();
+	// Outside the sheet only the parent’s permissions are needed, not its name.
+	const parent = useWorkspace(parentId, proposal ? ["info"] : []);
 	const place = parent.kind === "ready" ? parent.held : undefined;
 	const makes = useWatch(place?.can.present?.makes);
 	const make = makes && mayMake(makes, SessionWorkspace) ? place?.can.make : undefined;
 	const action = useAction(make);
 	const links = useLinks();
-	const [proposal, setProposal] = useState<{ excerpt: string; chip: Chip; context: string; whole: boolean }>();
 	const choice = useHeld(ConversationChoice, { session, conversation }, ["model"]);
 	const nearest = useNearestDefaults(parentId ?? session);
 	const offered = useSessionModels(proposal && make ? parentId : undefined, "new");
@@ -114,7 +115,7 @@ export function useDiscussion({ session, conversation }: Source) {
 	const sheet = proposal && (
 		<RowSheet
 			title={t(proposal.whole ? "continueTitle" : "newDiscussion")}
-			line={t("destination", place?.data.info.name || "Global")}
+			line={t("destination", (place && "info" in place.data && place.data.info.name) || "Global")}
 			Icon={proposal.whole ? CallSplitIcon : ChatBubbleIcon}
 			onClose={() => {
 				active.current = undefined;

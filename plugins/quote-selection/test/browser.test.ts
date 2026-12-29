@@ -109,6 +109,10 @@ it(
 			};
 			const fork = "[data-transcript-quote] + [data-quote-continue]";
 			await b.wait(`document.querySelector('${fork}')`);
+			// Leaving without ever opening the sheet must not report an unused parent info subscription.
+			await page.open(`/w/${workspace}/${session}?app=pi.coding.app`);
+			await b.wait(`document.querySelector('${fork}')`);
+			assert.deepEqual(b.errors, []);
 			await b.evaluate(`document.querySelector('${fork}').focus()`);
 			await b.enter();
 			await b.wait("document.querySelector('[data-quote-sheet]')");
@@ -263,6 +267,7 @@ it(
 					1,
 				);
 			}
+			assert.deepEqual(b.errors, []);
 		} finally {
 			await page.close(context);
 		}
