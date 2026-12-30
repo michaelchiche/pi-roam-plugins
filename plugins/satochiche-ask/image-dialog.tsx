@@ -11,6 +11,10 @@ export type ImageChoice = {
 	recommendation?: string;
 };
 
+export function swipeDirection(dx: number, dy: number) {
+	return Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.5 ? (dx < 0 ? 1 : -1) : 0;
+}
+
 type Props = {
 	label: string;
 	galleryCaptionId?: string;

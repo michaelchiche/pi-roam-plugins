@@ -1,7 +1,8 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useComparison } from "./comparison.tsx";
 import styles from "./gallery.module.css";
-import { type ImageChoice, ImageDialog } from "./image-dialog.tsx";
+import { type ImageChoice, ImageDialog, swipeDirection } from "./image-dialog.tsx";
 import { messages } from "./messages.ts";
 
 const levels = [100, 150, 200, 300, 400];
@@ -55,7 +56,7 @@ function Thumbnail({ src, number }: { src: string; number: number }) {
 }
 
 type Props = {
-	images: ImageChoice[];
+	images: (ImageChoice & { before?: Pick<ImageChoice, "src" | "alt"> })[];
 	index: number;
 	navigate: (index: number) => void;
 	dismiss: () => void;
@@ -80,15 +81,26 @@ export function Gallery({ images, index, navigate, dismiss }: Props) {
 		drag.current = null;
 		setLevel(0);
 		setRatio(undefined);
+		comparison.reset();
 		navigate(next);
 	};
 	const step = (delta: number) => show((index + delta + images.length) % images.length);
+	const comparison = useComparison(
+		image.before
+			? [
+					{ label: t("before"), ...image.before },
+					{ label: t("after"), src: image.src, alt: image.alt },
+				]
+			: [],
+		step,
+	);
 	useLayoutEffect(() => {
 		const row = strip.current;
 		if (!row) return;
 		const current = row.querySelectorAll("button")[index];
 		const reveal = () => current.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-		if (row.contains(document.activeElement)) current.focus({ preventScroll: true });
+		if (row.contains(document.activeElement) || document.activeElement === document.body)
+			current.focus({ preventScroll: true });
 		reveal();
 		if (typeof ResizeObserver === "undefined") return;
 		const observer = new ResizeObserver(reveal);
@@ -125,9 +137,11 @@ export function Gallery({ images, index, navigate, dismiss }: Props) {
 			dismiss={dismiss}
 			onKeyDown={(event) => {
 				if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+				if (event.target instanceof HTMLInputElement) return;
 				const dx = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
 				const dy = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
 				if (multiple && dx && !event.shiftKey) step(dx);
+				else if (comparison.panels) return comparison.onKeyDown(event);
 				else if (event.key === "+" || event.key === "=") zoom(level + 1);
 				else if (event.key === "-") zoom(level - 1);
 				else if (event.key === "0") zoom(0);
@@ -167,62 +181,69 @@ export function Gallery({ images, index, navigate, dismiss }: Props) {
 				</div>
 			}
 		>
-			<div
-				ref={stage}
-				className={styles.stage}
-				data-zoomed={zoomed}
-				onPointerDown={(event) => {
-					// A zoomed touch gesture scrolls the bitmap natively. Never turn a pan into a swipe.
-					if (!event.isPrimary || event.button !== 0 || (zoomed ? event.pointerType === "touch" : !multiple))
-						return;
-					const node = event.currentTarget;
-					node.setPointerCapture(event.pointerId);
-					drag.current = {
-						id: event.pointerId,
-						x: event.clientX + node.scrollLeft,
-						y: event.clientY + node.scrollTop,
-					};
-				}}
-				onPointerMove={(event) => {
-					const held = drag.current;
-					if (!zoomed || held?.id !== event.pointerId) return;
-					event.currentTarget.scrollLeft = held.x - event.clientX;
-					event.currentTarget.scrollTop = held.y - event.clientY;
-				}}
-				onLostPointerCapture={() => {
-					drag.current = null;
-				}}
-				onPointerUp={(event) => {
-					const held = drag.current;
-					if (held?.id !== event.pointerId) return;
-					drag.current = null;
-					if (zoomed) return;
-					const dx = event.clientX - held.x;
-					if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(event.clientY - held.y) * 1.5) step(dx < 0 ? 1 : -1);
-				}}
-			>
-				{ratio !== "broken" ? (
-					<img
-						key={image.label}
-						src={image.src}
-						alt={image.alt}
-						draggable={false}
-						style={
-							ratio
-								? { inlineSize: `calc(min(100cqw, ${100 * ratio}cqh) * ${levels[level] / 100})` }
-								: { inlineSize: "100%", blockSize: "100%", objectFit: "contain" }
-						}
-						onLoad={({ currentTarget }) => setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)}
-						onError={() => {
-							setRatio("broken");
-							setLevel(0);
-						}}
-					/>
-				) : (
-					<output>{t("unavailable", image.alt)}</output>
-				)}
-			</div>
-			<div className={styles.controls}>
+			{image.before && comparison.modes}
+			{comparison.panels ? (
+				<div className={styles.comparison} key={image.label}>
+					{comparison.panels}
+				</div>
+			) : (
+				<div
+					ref={stage}
+					className={styles.stage}
+					data-zoomed={zoomed}
+					onPointerDown={(event) => {
+						// A zoomed touch gesture scrolls the bitmap natively. Never turn a pan into a swipe.
+						if (!event.isPrimary || event.button !== 0 || (zoomed ? event.pointerType === "touch" : !multiple))
+							return;
+						const node = event.currentTarget;
+						node.setPointerCapture(event.pointerId);
+						drag.current = {
+							id: event.pointerId,
+							x: event.clientX + node.scrollLeft,
+							y: event.clientY + node.scrollTop,
+						};
+					}}
+					onPointerMove={(event) => {
+						const held = drag.current;
+						if (!zoomed || held?.id !== event.pointerId) return;
+						event.currentTarget.scrollLeft = held.x - event.clientX;
+						event.currentTarget.scrollTop = held.y - event.clientY;
+					}}
+					onLostPointerCapture={() => {
+						drag.current = null;
+					}}
+					onPointerUp={(event) => {
+						const held = drag.current;
+						if (held?.id !== event.pointerId) return;
+						drag.current = null;
+						if (zoomed) return;
+						const delta = swipeDirection(event.clientX - held.x, event.clientY - held.y);
+						if (delta) step(delta);
+					}}
+				>
+					{ratio !== "broken" ? (
+						<img
+							key={image.label}
+							src={image.src}
+							alt={image.alt}
+							draggable={false}
+							style={
+								ratio
+									? { inlineSize: `calc(min(100cqw, ${100 * ratio}cqh) * ${levels[level] / 100})` }
+									: { inlineSize: "100%", blockSize: "100%", objectFit: "contain" }
+							}
+							onLoad={({ currentTarget }) => setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)}
+							onError={() => {
+								setRatio("broken");
+								setLevel(0);
+							}}
+						/>
+					) : (
+						<output>{t("unavailable", image.alt)}</output>
+					)}
+				</div>
+			)}
+			<div className={styles.controls} data-pairs={images.some((item) => item.before)}>
 				{multiple && (
 					<nav aria-label={t("gallery")}>
 						<Action action="previous" onClick={() => step(-1)} />
@@ -247,20 +268,24 @@ export function Gallery({ images, index, navigate, dismiss }: Props) {
 						</span>
 					</nav>
 				)}
-				<div className={styles.zoom}>
-					<Action action="zoomOut" disabled={!zoomed} onClick={() => zoom(level - 1)} />
-					<output tabIndex={-1} ref={percentage}>
-						{t("percent", levels[level])}
-					</output>
-					<Action
-						action="zoomIn"
-						disabled={ratio === "broken" || level === levels.length - 1}
-						onClick={() => zoom(level + 1)}
-					/>
-					<button type="button" aria-keyshortcuts="0" disabled={!zoomed} onClick={() => zoom(0)}>
-						{t("fit")}
-					</button>
-				</div>
+				{comparison.panels ? (
+					comparison.magnification
+				) : (
+					<div className={styles.zoom}>
+						<Action action="zoomOut" disabled={!zoomed} onClick={() => zoom(level - 1)} />
+						<output tabIndex={-1} ref={percentage}>
+							{t("percent", levels[level])}
+						</output>
+						<Action
+							action="zoomIn"
+							disabled={ratio === "broken" || level === levels.length - 1}
+							onClick={() => zoom(level + 1)}
+						/>
+						<button type="button" aria-keyshortcuts="0" disabled={!zoomed} onClick={() => zoom(0)}>
+							{t("fit")}
+						</button>
+					</div>
+				)}
 			</div>
 		</ImageDialog>
 	);

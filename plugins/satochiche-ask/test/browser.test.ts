@@ -286,3 +286,75 @@ it("reviews a multi draft across phone rotations and confirms it in the Inbox", 
 		text: `PDF\nWeb page\n${note}`,
 	});
 });
+
+it(
+	"browses before/after proposals in one dialog without confusing a swipe with pan or split",
+	{ skip: BROWSER_SKIP },
+	async (t) => {
+		const { b, shot, read } = await openCard(t, (day, night) => ({
+			question: "Which cover revision should we use?",
+			options: ["Compact", "Guide"].map((label, index) => ({
+				label,
+				comparison: {
+					kind: "image" as const,
+					before: { src: index ? night : day, alt: `Original ${label}` },
+					after: { src: index ? day : night, alt: `Revised ${label}` },
+				},
+			})),
+		}));
+		const opener = 'fieldset img[alt="Revised Guide"]';
+		const mode = (n: number) => `dialog button[aria-pressed]:nth-child(${n})`;
+		for (const viewport of [DESKTOP, PHONE]) {
+			await b.size(viewport);
+			if (viewport.phone) {
+				await b.colorScheme("dark");
+				await b.settled('[data-sheet-frame="drawer"] fieldset img');
+			}
+			await b.click(opener);
+			await b.settled('dialog:has(img[alt="Revised Guide"])');
+			assert.match(await b.text("dialog"), /2 \/ 2/);
+			await b.evaluate("void (window.originalViewer = document.querySelector('dialog[open]'))");
+			const arrow = 'dialog button[aria-label="Next image"]';
+			const position = await b.box(arrow);
+			await shot(`pairs-${viewport.width}`);
+			await b.click(mode(2));
+			const stage = 'dialog [data-overlay="true"]';
+			await b.settled(stage);
+			const { x, y, width, height } = await b.box(stage);
+			const move = (start: number, end: number) =>
+				b.swipe(x + width * start, y + height / 2, x + width * end, y + height / 2);
+			if (viewport.phone) {
+				await move(0.5, 0.3);
+				assert.match(await b.text("dialog"), /2 \/ 2/);
+				assert.ok(await b.evaluate("document.querySelector('dialog input[type=range]').valueAsNumber < 45"));
+				await move(0.85, 0.5);
+			} else await b.click('dialog button[aria-label="Next image"]');
+			await b.settled('dialog:has(img[alt="Revised Compact"])');
+			assert.match(await b.text("dialog"), /1 \/ 2/);
+			assert.ok(await b.evaluate("document.querySelector('dialog input[type=range]').valueAsNumber === 50"));
+			await shot(`overlay-${viewport.width}`);
+			if (viewport.phone) {
+				await b.click('dialog input[aria-label="Synchronized zoom"]');
+				await b.settled('dialog [data-zoomed="true"]');
+				await move(0.85, 0.5);
+				assert.match(await b.text("dialog"), /1 \/ 2/);
+			}
+			await b.click(mode(3));
+			await b.click('dialog button[title="Guide"]');
+			await b.settled('dialog:has(img[alt="Revised Guide"])');
+			assert.ok(
+				await b.evaluate(
+					"window.originalViewer === document.querySelector('dialog[open]') && !document.querySelector('dialog [data-overlay]')",
+				),
+			);
+			assert.deepEqual(await b.box(arrow), position);
+			await shot(`result-${viewport.width}`);
+			await b.escape();
+			await b.wait("!document.querySelector('dialog[open]')");
+			assert.ok(
+				await b.evaluate("document.activeElement.matches('fieldset button:has(img[alt=\"Revised Guide\"])')"),
+			);
+			assert.equal((await read()).outcome, null);
+		}
+	},
+);

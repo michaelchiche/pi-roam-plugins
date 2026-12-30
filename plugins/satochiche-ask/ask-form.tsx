@@ -12,7 +12,6 @@ import { compose, type Draft, initialDraft } from "./reply.ts";
 
 export type AskProps = RequestFormProps<Static<typeof ChoiceInput>, Static<typeof ChoiceAnswer>>;
 type Option = AskProps["input"]["options"][number];
-type ImagePair = Extract<NonNullable<Option["comparison"]>, { kind: "image" }>;
 
 // The SDK's draft follows one visit only. One non-stored slot per request follows
 // the signed-in page across visits and remounts, without writing notes to disk.
@@ -83,7 +82,6 @@ function Choice({
 	other,
 	pick,
 	preview,
-	compare,
 }: {
 	option: Option;
 	group: string;
@@ -92,7 +90,6 @@ function Choice({
 	other?: boolean;
 	pick: () => void;
 	preview: () => void;
-	compare: (pair: ImagePair) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { label, description, recommendation, image, comparison, questions } = option;
@@ -155,7 +152,7 @@ function Choice({
 								<Preview
 									image={comparison[side]}
 									action={`${t("compareOption", label)}. ${t(side)}`}
-									open={() => compare(comparison)}
+									open={preview}
 								/>
 							</figure>
 						))}
@@ -187,7 +184,7 @@ export function AskForm({
 	const [saved, save] = usePageSlot(drafts, request);
 	const draft = saved ?? initialDraft(input, previous);
 	const update = (patch: Partial<Draft>) => save({ ...draft, ...patch });
-	const [viewer, setViewer] = useState<number | "compare" | ImagePair>();
+	const [viewer, setViewer] = useState<number | "compare">();
 	const field = useRef<HTMLTextAreaElement>(null);
 	const addNote = useRef<HTMLButtonElement>(null);
 	const suggest = useRef<HTMLButtonElement>(null);
@@ -211,10 +208,12 @@ export function AskForm({
 		) : null;
 	const busy = refreshing || pending || !canAnswer;
 	const { options } = input;
-	const images = options.flatMap(({ label, image, description, recommendation }) =>
-		image ? [{ label, ...image, description, recommendation }] : [],
-	);
-	const illustrated = images.length > 0 || options.some(({ comparison }) => comparison?.kind === "image");
+	const slides = options.flatMap(({ label, image, comparison, description, recommendation }) => {
+		const pair = comparison?.kind === "image" ? comparison : undefined;
+		const preview = image ?? pair?.after;
+		return preview ? [{ label, ...preview, description, recommendation, before: pair?.before }] : [];
+	});
+	const images = slides.filter((slide) => !slide.before);
 	const multi = !!input.multi && options.length > 0;
 	const { selected, custom, notes, free, alternatives, editing, review } = draft;
 	const first = selected[0];
@@ -269,7 +268,7 @@ export function AskForm({
 					>
 						<div className={styles.hint}>
 							<span id={`${id}-hint`}>
-								{illustrated
+								{slides.length > 0
 									? multi
 										? t("multiImages")
 										: t("singleImages")
@@ -300,8 +299,7 @@ export function AskForm({
 									group={id}
 									checked={selected.includes(option.label)}
 									pick={() => pick(option.label)}
-									preview={() => setViewer(images.findIndex((item) => item.label === option.label))}
-									compare={setViewer}
+									preview={() => setViewer(slides.findIndex((item) => item.label === option.label))}
 								/>
 							))}
 							{!multi && (
@@ -313,7 +311,6 @@ export function AskForm({
 									multi={false}
 									pick={() => update({ custom: true, selected: [], editing: false })}
 									preview={() => {}}
-									compare={setViewer}
 								/>
 							)}
 						</div>
@@ -490,20 +487,11 @@ export function AskForm({
 					</div>
 				)}
 			</form>
-			{!busy && typeof viewer === "number" && images[viewer] && (
-				<Gallery images={images} index={viewer} navigate={setViewer} dismiss={() => setViewer(undefined)} />
+			{!busy && typeof viewer === "number" && slides[viewer] && (
+				<Gallery images={slides} index={viewer} navigate={setViewer} dismiss={() => setViewer(undefined)} />
 			)}
 			{!busy && viewer === "compare" && images.length >= 2 && (
 				<Comparison images={images} dismiss={() => setViewer(undefined)} />
-			)}
-			{!busy && typeof viewer === "object" && (
-				<Comparison
-					images={[
-						{ label: t("before"), ...viewer.before },
-						{ label: t("after"), ...viewer.after },
-					]}
-					dismiss={() => setViewer(undefined)}
-				/>
 			)}
 		</>
 	);

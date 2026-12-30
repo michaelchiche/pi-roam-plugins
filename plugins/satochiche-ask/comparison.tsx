@@ -1,7 +1,7 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useRef, useState } from "react";
+import { type KeyboardEventHandler, useRef, useState } from "react";
 import styles from "./comparison.module.css";
-import { type ImageChoice, ImageDialog } from "./image-dialog.tsx";
+import { type ImageChoice, ImageDialog, swipeDirection } from "./image-dialog.tsx";
 import { messages } from "./messages.ts";
 
 const center = { x: 50, y: 50 };
@@ -33,8 +33,21 @@ function Picture({ image, zoom, origin }: { image: ImageChoice; zoom: number; or
 // Outside the answer form: Enter, Escape and pointer gestures never submit a choice.
 export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss: () => void }) {
 	const { t } = useMessages(messages);
+	const { modes, panels, magnification, onKeyDown } = useComparison(images);
+	return (
+		<ImageDialog label={t("compare")} dismiss={dismiss} onKeyDown={onKeyDown} toolbar={modes}>
+			{panels}
+			{magnification}
+		</ImageDialog>
+	);
+}
+
+// Gallery pairs share the same dialog, focus and navigation as standalone slides.
+export function useComparison(images: ImageChoice[], step?: (delta: number) => void) {
+	const { t } = useMessages(messages);
 	const [pair, setPair] = useState([0, 1]);
-	const [overlay, setOverlay] = useState(false);
+	const [mode, setMode] = useState<"sideBySide" | "overlay" | "afterOnly">("sideBySide");
+	const overlay = mode === "overlay";
 	const [split, setSplit] = useState(50);
 	const [zoom, setZoom] = useState(100);
 	const [origin, setOrigin] = useState(center);
@@ -49,47 +62,46 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 		start: typeof center;
 	} | null>(null);
 	const reset = () => {
+		drag.current = null;
 		setZoom(100);
 		setOrigin(center);
 		setSplit(50);
 	};
 	const move = (dx: number, dy: number) => setOrigin(({ x, y }) => ({ x: percent(x + dx), y: percent(y + dy) }));
-	return (
-		<ImageDialog
-			label={t("compare")}
-			dismiss={dismiss}
-			onKeyDown={(event) => {
-				if (zoom === 100 || event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement)
-					return;
-				switch (event.key) {
-					case "ArrowLeft":
-						move(-5, 0);
-						break;
-					case "ArrowRight":
-						move(5, 0);
-						break;
-					case "ArrowUp":
-						move(0, -5);
-						break;
-					case "ArrowDown":
-						move(0, 5);
-						break;
-					default:
-						return;
-				}
-				event.preventDefault();
-			}}
-			toolbar={
-				<div className={styles.modes}>
-					<button type="button" aria-pressed={!overlay} onClick={() => setOverlay(false)}>
-						{t("sideBySide")}
+	const onKeyDown: KeyboardEventHandler<HTMLDialogElement> = (event) => {
+		if (zoom === 100 || event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) return;
+		switch (event.key) {
+			case "ArrowLeft":
+				move(-5, 0);
+				break;
+			case "ArrowRight":
+				move(5, 0);
+				break;
+			case "ArrowUp":
+				move(0, -5);
+				break;
+			case "ArrowDown":
+				move(0, 5);
+				break;
+			default:
+				return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+	};
+	const modes = (
+		<div className={styles.modes}>
+			{(["sideBySide", "overlay", "afterOnly"] as const).map((value) =>
+				value === "afterOnly" && !step ? null : (
+					<button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>
+						{t(value)}
 					</button>
-					<button type="button" aria-pressed={overlay} onClick={() => setOverlay(true)}>
-						{t("overlay")}
-					</button>
-				</div>
-			}
-		>
+				),
+			)}
+		</div>
+	);
+	const panels = images.length >= 2 && mode !== "afterOnly" && (
+		<>
 			<div className={styles.labels}>
 				{pair.map((index, side) => (
 					<div key={side === 0 ? "left" : "right"}>
@@ -122,10 +134,10 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 				onPointerDown={(event) => {
 					if (!event.isPrimary || event.button !== 0) return;
 					const splitting = event.target === divider.current;
-					if (zoom === 100 && !splitting) return;
+					if (zoom === 100 && !splitting && !step) return;
 					const pane = event.target as HTMLElement;
 					const bitmap = pane.querySelector("img")?.getBoundingClientRect();
-					if (!splitting && (!bitmap || pane === event.currentTarget)) return;
+					if (!splitting && zoom > 100 && (!bitmap || pane === event.currentTarget)) return;
 					event.currentTarget.setPointerCapture(event.pointerId);
 					drag.current = {
 						id: event.pointerId,
@@ -140,6 +152,14 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 				onLostPointerCapture={() => {
 					drag.current = null;
 				}}
+				onPointerUp={(event) => {
+					const held = drag.current;
+					if (held?.id !== event.pointerId) return;
+					drag.current = null;
+					if (zoom !== 100 || held.splitting) return;
+					const delta = swipeDirection(event.clientX - held.x, event.clientY - held.y);
+					if (delta) step?.(delta);
+				}}
 				onPointerMove={(event) => {
 					const held = drag.current;
 					if (!held || held.id !== event.pointerId) return;
@@ -148,6 +168,7 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 						setSplit(Math.round(percent((100 * (event.clientX - bounds.left)) / bounds.width)));
 						return;
 					}
+					if (zoom === 100) return;
 					// Store fractions of the scrollable extent so the other pane follows at its own resolution.
 					setOrigin({
 						x:
@@ -192,6 +213,10 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 					B
 				</label>
 			)}
+		</>
+	);
+	const magnification = (
+		<>
 			<div className={styles.bar}>
 				<label className={styles.slider}>
 					Zoom
@@ -215,7 +240,8 @@ export function Comparison({ images, dismiss }: { images: ImageChoice[]; dismiss
 					{t("reset")}
 				</button>
 			</div>
-			<p className={styles.hint}>{zoom > 100 ? t("dragHint") : t("zoomHint")}</p>
-		</ImageDialog>
+			{!step && <p className={styles.hint}>{zoom > 100 ? t("dragHint") : t("zoomHint")}</p>}
+		</>
 	);
+	return { modes, panels, magnification, reset, onKeyDown };
 }

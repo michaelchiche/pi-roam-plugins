@@ -12,6 +12,7 @@
 	flex-wrap: wrap;
 }
 .modes {
+	justify-content: center;
 	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 .labels,
@@ -115,4 +116,10 @@
 	color: var(--semantic-color-text-secondary);
 	text-align: center;
 	margin: 0;
+}
+
+@media (max-width: 24rem) {
+	.modes button {
+		padding-inline: var(--semantic-dimension-space-padding-x-small);
+	}
 }
