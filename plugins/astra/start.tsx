@@ -1,31 +1,57 @@
-import { contribute, type FacetHost, type PiRoamPrincipal, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	contribute,
+	type FacetHost,
+	type PiRoamPrincipal,
+	type SessionId,
+} from "@earendil-works/pi-roam/v1";
 import type { ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
-import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
+import { ConversationChoice, ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	Components,
 	componentOf,
 	plugin,
 	slotOf,
+	useAction,
+	useHeld,
 	useHost,
 	useMessages,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, type ModelPickerProps } from "@earendil-works/pi-roam/v1/web/providers";
 import { Composer, type ComposerProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ComponentType, createContext, isValidElement, useState } from "react";
+import { type ComponentType, createContext, isValidElement } from "react";
 import { messages } from "./messages.ts";
-import { astra, Controls, defaults, isDefault, type State } from "./own.ts";
+import { astra, Controls, isDefault, MODEL, type State } from "./own.ts";
+import { forNewChat, Profiles, remember } from "./profiles.ts";
 
-// A footer part receives only the workspace before creation. Keep the actual picker and
-// draft in the same React tree as the native send, not a global "next session" preference.
+const mine = { key: Profiles.name };
+// Read at write time, after any conversation save. Opening a chat or receiving
+// another person's change to its shared profile must never update this preference.
+export function useRemember() {
+	const host = useHost();
+	return (next: State, ctx: Context) =>
+		host.root(async (root) => {
+			const pref = await root.get(MyPreferences, mine);
+			const profiles = readPreferenceValue(Profiles, pref.current.value);
+			await pref.set({ version: Profiles.version, value: remember(profiles, next) }, root);
+		}, ctx);
+}
+
+// A footer part receives only the workspace before creation. Give it the same
+// provider-specific profile the native send will commit for the first message.
 type Selection = {
 	provider: string;
 	tokens: number;
 	level: ThinkingLevel;
 };
-export const Start = createContext<(Selection & { current: State; apply: (next: State) => void }) | undefined>(
-	undefined,
-);
+type StartProfile = Selection & {
+	current: State;
+	pending: boolean;
+	save: (next: State) => Promise<"failed" | undefined>;
+};
+export const Start = createContext<StartProfile | undefined>(undefined);
 
 // Only the handover status crosses screens. No settings, message or attachments are stored here.
 const Opening = plugin(astra.name).pageSlot<"pending" | "failed" | undefined>("opening", { initial: undefined });
@@ -62,7 +88,9 @@ export function installStart(
 					footer.type.name !== ModelPicker.name
 				)
 					return <Native {...props} />;
-				return <NewChat native={Native} props={props} model={selection(footer.props)} />;
+				return (
+					<NewChat native={Native} props={props} model={selection(footer.props)} loading={!footer.props.models} />
+				);
 			}
 			wrapper.set([componentOf(Composer, WithStart, { replaces: true })]);
 		});
@@ -72,24 +100,36 @@ function NewChat({
 	native: Native,
 	props,
 	model,
+	loading,
 }: {
 	native: ComponentType<ComposerProps>;
 	props: ComposerProps;
 	model: Selection | undefined;
+	loading: boolean;
 }) {
 	const host = useHost();
 	const { t } = useMessages(messages);
-	const key = model && `${props.draft}/${props.where.workspace}/${model.provider}`;
-	const [saved, set] = useState<{ key: string | undefined; current?: State }>({ key });
-	if (saved.key !== key) set({ key });
-	const current = saved.key === key ? saved.current : undefined;
-	const start = model && {
-		...model,
-		current: current ?? { provider: model.provider, options: defaults, revision: 0 },
-		apply: (next: State) => set({ key, current: next }),
-	};
+	const pref = useHeld(MyPreferences, model ? mine : undefined, ["current"]);
+	const action = useAction();
+	const save = useRemember();
+	const current =
+		model && pref.kind === "ready"
+			? forNewChat(readPreferenceValue(Profiles, pref.held.data.current), model.provider)
+			: undefined;
+	const start = model &&
+		current && {
+			...model,
+			current,
+			pending: action.pending,
+			save: async (next: State) => {
+				const result = await action.run((ctx) => save(next, ctx));
+				return result.kind === "done" ? undefined : ("failed" as const);
+			},
+		};
 	const send: ComposerProps["send"] = async (parts, how, ctx, over) => {
-		if (!current || !over || isDefault(current.options)) return props.send(parts, how, ctx, over);
+		if (!over || (!model && !loading)) return props.send(parts, how, ctx, over);
+		if (action.pending) throw new Error(t("saving"));
+		if (current && isDefault(current.options)) return props.send(parts, how, ctx, over);
 		// The host creates the session and opens it. Defer the real handover (including
 		// attachments) until the worker has committed this exact session's settings.
 		let created: SessionId | undefined;
@@ -101,8 +141,19 @@ function NewChat({
 			const session = created;
 			if (!session) throw new Error(t("startFailed"));
 			const ok = await host.root(async (root) => {
-				const control = await root.get(Controls, { session, conversation: ROOT_MAIN });
-				return (await control.save?.(current, root)) === "ok";
+				const target = { session, conversation: ROOT_MAIN };
+				let profile = current;
+				// A quick Enter can precede both the picker and the preference. Coding
+				// waits for its model; consult the actual choice before handing over.
+				if (!profile) {
+					const choice = (await root.get(ConversationChoice, target)).model.value;
+					if (choice?.model !== MODEL) return true;
+					const pref = await root.get(MyPreferences, mine);
+					profile = forNewChat(readPreferenceValue(Profiles, pref.current.value), choice.provider);
+					if (isDefault(profile.options)) return true;
+				}
+				const control = await root.get(Controls, target);
+				return (await control.save?.(profile, root)) === "ok";
 			}, ctx);
 			if (!ok) throw new Error("Astra save refused");
 			over(session);

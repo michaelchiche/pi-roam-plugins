@@ -22,7 +22,7 @@
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 npm test"
 	},
 	"private": true,
-	"description": "Set GPT-6.3 Astra speed, work mode and response detail in each conversation.",
+	"description": "Set GPT-6.3 Astra speed, work mode and response format. New chats remember your choices per provider.",
 	"keywords": [
 		"pi-roam-plugin"
 	]

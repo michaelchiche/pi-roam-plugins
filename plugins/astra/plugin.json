@@ -3,6 +3,6 @@
 	"name": "satochiche.astra",
 	"title": "Astra",
 	"version": "0.1.0",
-	"description": "Set GPT-6.3 Astra speed, work mode and response detail in each conversation.",
-	"requires": ["pi.sessions", "pi.transcript", "pi.harness", "pi.providers"]
+	"description": "Set GPT-6.3 Astra speed, work mode and response format. New chats remember your choices per provider.",
+	"requires": ["pi.sessions", "pi.transcript", "pi.harness", "pi.providers", "pi.preferences"]
 }

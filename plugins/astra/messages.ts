@@ -56,9 +56,11 @@ const en = {
 		return `${response[detail]} · ${reasoning[summary]}`;
 	},
 	startPending: "Applying Astra settings before sending…",
-	startInfo: "For this new conversation only, starting with the first message.",
+	startInfo: "From the first message and in your future chats with this provider.",
+	saving: "Astra is still saving. Send again when it finishes.",
 	startFailed: "Astra settings could not be saved. Message not sent. Return to the new chat screen to retry.",
-	info: "For everyone in this conversation, starting with the next request.",
+	info: "For everyone here from the next request, and for your future chats with this provider.",
+	notRemembered: "Saved here but not for new chats. Reopen Astra and apply again.",
 	reset: "Reset",
 	apply: "Apply",
 	failed: "Could not save. Reopen Astra settings and try again.",
@@ -114,10 +116,12 @@ const fr: typeof en = {
 		return `${response[detail]} · ${reasoning[summary]}`;
 	},
 	startPending: "Application des réglages Astra avant l’envoi…",
-	startInfo: "Pour cette nouvelle discussion uniquement, dès le premier message.",
+	startInfo: "Dès le premier message et pour tes prochaines discussions avec ce fournisseur.",
+	saving: "Astra enregistre tes réglages. Renvoie ton message une fois l’enregistrement terminé.",
 	startFailed:
 		"Échec de l’enregistrement Astra. Message non envoyé. Reviens à l’écran de nouvelle discussion pour réessayer.",
-	info: "Pour tous dans cette discussion, dès la prochaine requête.",
+	info: "Pour tous ici dès la prochaine requête, et pour tes prochaines discussions avec ce fournisseur.",
+	notRemembered: "Appliqué ici, mais pas mémorisé. Rouvre Astra et clique à nouveau sur Appliquer.",
 	reset: "Réinitialiser",
 	apply: "Appliquer",
 	failed: "Échec de l’enregistrement. Rouvre les réglages Astra et réessaie.",

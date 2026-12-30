@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -18,11 +19,13 @@ import {
 	testModelProvider,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { defaults } from "../own.ts";
+import { Profiles } from "../profiles.ts";
 import { pluginFixture } from "./fixture.ts";
 
 it("selects and resets a conversation profile on desktop and phone", { skip: BROWSER_SKIP }, async (t) => {
 	const fixture = await pluginFixture(t);
-	// Use the test catalog and simulate one save conflict in the isolated copy. No sign-in or OpenAI call.
+	// Use the test catalog and simulate save conflicts in the isolated copy. No sign-in or OpenAI call.
 	for (const [file, from, to] of [
 		["own.ts", "gpt-6.3-astra", "faux-thinking"],
 		["web.tsx", "OpenAI Codex", "Faux"],
@@ -108,6 +111,10 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 		);
 		for (const key of ["detail", "summary"])
 			assert.equal(await b.evaluate(`${field(key)}?.checkVisibility() ?? false`), expanded, key);
+	};
+	const formatValues = async (detail: string, summary: string) => {
+		assert.equal(await b.evaluate(`${field("detail")}.value`), detail);
+		assert.equal(await b.evaluate(`${field("summary")}.value`), summary);
 	};
 	const openMenu = async () => {
 		await b.click("[data-astra]");
@@ -242,6 +249,68 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 		await checkFooter(id === provider);
 	}
 
+	// A refused save in an existing chat must not replace the last successful Apply.
+	await openMenu();
+	await toggleFormat(true);
+	await pick("detail", "high");
+	await click("[data-astra-apply]");
+	await b.wait(`document.querySelector('[data-astra-options] [role="alert"]') !== null`);
+	await b.escape();
+	await b.wait(closed);
+
+	// The centered composer has a workspace but no session or conversation yet.
+	const home = `/w/${workspace}?app=pi.coding.app`;
+	const chooseStart = async (model: string, id = provider) => {
+		await b.settled("[data-coding-start-composer] [data-providers-model-trigger]");
+		await click("[data-providers-model-trigger]");
+		await b.settled("[data-providers-models]");
+		await click(`[data-providers-group="${id}"] [data-providers-model="${model}"]`);
+		await b.wait(`document.querySelector('[data-providers-name]')?.innerText.includes('${model}')`);
+	};
+	const openStart = async () => {
+		await page.open(home);
+		await chooseStart("faux-thinking");
+		await b.settled("[data-coding-start-composer] [data-astra]");
+	};
+	const checkInherited = async () => {
+		assert.equal(await bar(), "Fast · Ultra (Max)");
+		await openMenu();
+		await selected("speed", "fast");
+		await selected("mode", "ultra");
+		await formatValues("medium", "detailed");
+	};
+	await openStart();
+	await french();
+	await checkInherited();
+	// A draft reset isn't an Apply. Switching providers must isolate and restore the saved choice.
+	await click("[data-astra-reset]");
+	await selected("speed", "standard");
+	await b.escape();
+	await b.wait(closed);
+	await chooseStart("faux-thinking", other);
+	await b.wait(`document.querySelector('[data-astra]')?.innerText === ${JSON.stringify(initial)}`);
+	await openMenu();
+	await formatValues("default", "default");
+	await b.escape();
+	await b.wait(closed);
+	await chooseStart("faux-thinking");
+	await b.wait(`document.querySelector('[data-astra]')?.innerText === 'Fast · Ultra (Max)'`);
+	await b.settled("[data-astra]");
+	await b.wait(`!document.querySelector('[data-providers-models]')`);
+	// Send without opening Astra again: the new conversation must get all four values.
+	await b.screenshot(join(SHOTS, "astra-start.png"));
+	await b.type("[data-message]", "First Astra turn");
+	await b.enter();
+	await b.wait(
+		`!document.querySelector('[data-coding-start-composer]') && document.querySelector('[data-astra]')?.innerText.includes('Ultra')`,
+	);
+	await b.wait(`document.body.innerText.includes('Astra first reply')`);
+	const inherited = await b.evaluate<string>(`location.pathname + location.search`);
+	assert.equal(await b.evaluate(`document.querySelectorAll('[data-astra]').length`), 1);
+	await checkInherited();
+	await b.escape();
+	await b.wait(closed);
+
 	await page.open(await session("Other", "faux-1"));
 	await b.wait(`document.querySelector('[data-composer-footer]')?.innerText.includes('faux-1')`);
 	assert.equal(await b.evaluate(`!!document.querySelector('[data-astra]')`), false);
@@ -265,8 +334,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await checkFooter(true);
 	await phoneShot("astra-phone.png");
 	await toggleFormat(true);
-	assert.equal(await b.evaluate(`${field("detail")}.value`), "medium");
-	assert.equal(await b.evaluate(`${field("summary")}.value`), "detailed");
+	await formatValues("medium", "detailed");
 	await pick("detail", "low");
 	await pick("summary", "auto");
 	await phoneShot("astra-phone-expanded.png");
@@ -287,8 +355,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	await checkFooter(false);
 	await openMenu();
 	await toggleFormat(true);
-	assert.equal(await b.evaluate(`${field("detail")}.value`), "default");
-	assert.equal(await b.evaluate(`${field("summary")}.value`), "default");
+	await formatValues("default", "default");
 
 	// Use real touch events for the smaller phone, not just a narrow desktop viewport.
 	await b.escape();
@@ -340,54 +407,65 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 		await checkFooter(false);
 	}
 
-	// The centered composer has a workspace but no session or conversation yet.
-	await b.size(DESKTOP);
-	const home = `/w/${workspace}?app=pi.coding.app`;
-	await page.open(home);
-	const chooseStart = async (model: string) => {
-		await b.settled("[data-coding-start-composer] [data-providers-model-trigger]");
-		await click("[data-providers-model-trigger]");
-		await b.settled("[data-providers-models]");
-		await click(`[data-providers-group="${provider}"] [data-providers-model="${model}"]`);
-		await b.wait(`document.querySelector('[data-providers-name]')?.innerText.includes('${model}')`);
-	};
-	await chooseStart("faux-thinking");
-	await b.settled("[data-coding-start-composer] [data-astra]");
-	await french();
-	await openMenu();
-	await radio("speed", "fast");
-	await radio("mode", "ultra");
-	await click("[data-astra-apply]");
-	await b.wait(closed);
-	assert.equal(await bar(), "Fast · Ultra (Max)");
-	await b.screenshot(join(SHOTS, "astra-start.png"));
-	await b.type("[data-message]", "First Astra turn");
-	await b.enter();
-	await b.wait(
-		`!document.querySelector('[data-coding-start-composer]') && document.querySelector('[data-astra]')?.innerText.includes('Ultra')`,
-	);
-	await b.wait(`document.body.innerText.includes('Astra first reply')`);
-	assert.equal(await b.evaluate(`document.querySelectorAll('[data-astra]').length`), 1);
-	assert.equal(await bar(), "Fast · Ultra (Max)");
+	// The last Apply in the existing conversation replaced Ultra with Fast alone.
 	await b.size(PHONE);
-	await page.open(home);
-	await chooseStart("faux-thinking");
-	await b.settled("[data-astra]");
-	assert.equal(await bar(), initial);
+	await openStart();
+	assert.equal(await bar(), "Fast");
 	await openMenu();
 	await phoneShot("astra-start-phone.png");
-	await radio("speed", "fast");
+	await radio("mode", "persistent");
+	await toggleFormat(true);
+	await pick("detail", "low");
+	await pick("summary", "auto");
 	await click("[data-astra-apply]");
 	await b.wait(closed);
-	assert.equal(await bar(), "Fast");
+	assert.equal(await bar(), "Fast · Persistent · Pi");
 	await chooseStart("faux-1");
 	assert.equal(await b.evaluate(`!!document.querySelector('[data-astra]')`), false);
 	await chooseStart("faux-thinking");
 	await b.settled("[data-astra]");
-	assert.equal(await bar(), initial);
-	// Fail before handover. The worker must not see the message and the editor must recover it.
+	assert.equal(await bar(), "Fast · Persistent · Pi");
+
+	// Apply persists before any message; Reset + Apply clears the same personal choice.
+	await openStart();
+	assert.equal(await bar(), "Fast · Persistent · Pi");
 	await openMenu();
+	await formatValues("low", "auto");
+	await click("[data-astra-reset]");
+	await click("[data-astra-apply]");
+	await b.wait(closed);
+	// New preferences do not rewrite older conversations. Reading one does not change the default.
+	await page.open(inherited);
+	await b.settled("[data-astra]");
+	await checkInherited();
+	await b.escape();
+	await b.wait(closed);
+	await openStart();
+	assert.equal(await bar(), initial);
+	await openMenu();
+	await selected("speed", "standard");
+	await selected("mode", "normal");
 	await toggleFormat(true);
+	await formatValues("default", "default");
+	// A second signed-in page changes the default while this one has a draft open.
+	const peer = await server.client(page.as, ctx);
+	await peer.root(async (root) => {
+		const pref = await root.get(MyPreferences, { key: Profiles.name });
+		await pref.set(
+			{ version: Profiles.version, value: [{ provider, options: { ...defaults, mode: "ultra" } }] },
+			root,
+		);
+	}, ctx);
+	await b.wait(
+		`document.querySelector('[data-astra-apply]')?.disabled && document.querySelector('[data-astra-options] [role="alert"]')`,
+	);
+	assert.equal(await bar(), "Ultra (Max)");
+	await b.escape();
+	await b.wait(closed);
+	await openMenu();
+	await selected("mode", "ultra");
+	await toggleFormat(true);
+	// Fail before handover. The worker must not see the message and the editor must recover it.
 	await pick("detail", "high");
 	await click("[data-astra-apply]");
 	await b.wait(closed);

@@ -16,8 +16,8 @@ import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/
 import { useContext, useId, useState } from "react";
 import s from "./astra.module.css";
 import { messages } from "./messages.ts";
-import { astra, Controls, defaults, effortOverride, MODEL, type Options, type State } from "./own.ts";
-import { installStart, Start } from "./start.tsx";
+import { astra, Controls, defaults, effortOverride, MODEL, type Options, type State, sameOptions } from "./own.ts";
+import { installStart, Start, useRemember } from "./start.tsx";
 
 export default defineFacet((host, self) => {
 	installStart(host, selection);
@@ -30,17 +30,7 @@ function Picker({ where }: ComposerButtonProps) {
 	const start = useContext(Start);
 	if (!session || !conversation)
 		return start ? (
-			<ButtonView
-				key={`${where.workspace}/${start.provider}`}
-				{...start}
-				locked={false}
-				pending={false}
-				starting={true}
-				save={async (next) => {
-					start.apply(next);
-					return undefined;
-				}}
-			/>
+			<ButtonView key={`${where.workspace}/${start.provider}`} {...start} locked={false} starting={true} />
 		) : null;
 	return <Choice session={session} conversation={conversation} />;
 }
@@ -73,16 +63,23 @@ function PickerButton({ params, provider, ...model }: { params: Params; provider
 	const hold = useHeld(Controls, params, ["current"] as const);
 	const access = hold.kind === "ready" ? hold.held.can.configure : undefined;
 	const action = useAction(access);
+	const remember = useRemember();
 
 	if (hold.kind !== "ready") return null;
 	const current = hold.held.data.current;
 	const options = current.provider === provider ? current.options : defaults;
 	async function save(next: State) {
 		if (!access || action.pending) return "failed" as const;
-		const result = await action.run((ctx) => access.save(next, ctx));
-		if (result.kind !== "done") return "failed" as const;
-		if (result.value !== "ok") return "changed" as const;
-		return undefined;
+		const result = await action.run(async (ctx) => {
+			if ((await access.save(next, ctx)) !== "ok") return "changed" as const;
+			try {
+				await remember(next, ctx);
+			} catch {
+				return "notRemembered" as const;
+			}
+			return undefined;
+		});
+		return result.kind === "done" ? result.value : ("failed" as const);
 	}
 	return (
 		<ButtonView
@@ -185,20 +182,22 @@ function Segments({
 	);
 }
 
+type SaveError = "failed" | "changed" | "notRemembered";
 type SettingsProps = ModelSettings & {
 	starting?: boolean;
 	current: State;
 	locked: boolean;
 	pending: boolean;
-	save: (next: State) => Promise<"failed" | "changed" | undefined>;
+	save: (next: State) => Promise<SaveError | undefined>;
 };
-function Settings({ current, tokens, level, locked, pending, save, starting }: SettingsProps) {
+function Settings({ current, tokens, level, locked, pending, save, starting = false }: SettingsProps) {
 	const { t } = useMessages(messages);
-	const [draft, set] = useState(current);
+	const [opened] = useState(current);
+	const [draft, set] = useState(opened);
 	const [expanded, expand] = useState(false);
 	const formatId = useId();
-	const [problem, report] = useState<"failed" | "changed">();
-	const stale = current.revision !== draft.revision;
+	const [problem, report] = useState<SaveError>();
+	const stale = current.revision !== opened.revision || (starting && !sameOptions(current.options, opened.options));
 	const disabled = locked || pending || stale;
 	const { options } = draft;
 	const override = effortOverride(options.mode);
@@ -270,7 +269,7 @@ function Settings({ current, tokens, level, locked, pending, save, starting }: S
 			</div>
 			<div className={s.footer}>
 				<p>{t(locked ? "locked" : starting ? "startInfo" : "info")}</p>
-				{problem || stale ? <p role="alert">{t(problem ?? "changed")}</p> : null}
+				{!pending && (problem || stale) ? <p role="alert">{t(problem ?? "changed")}</p> : null}
 				{!locked && (
 					<div className={s.actions}>
 						<Button

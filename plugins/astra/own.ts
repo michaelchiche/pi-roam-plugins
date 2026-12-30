@@ -12,8 +12,11 @@ export const Options = obj({
 });
 export type Options = Static<typeof Options>;
 export const defaults: Options = { speed: "standard", mode: "normal", detail: "default", summary: "default" };
+export function sameOptions(a: Options, b: Options) {
+	return (Object.keys(defaults) as (keyof Options)[]).every((k) => a[k] === b[k]);
+}
 export function isDefault(options: Options) {
-	return (Object.keys(defaults) as (keyof Options)[]).every((k) => defaults[k] === options[k]);
+	return sameOptions(options, defaults);
 }
 // The composer and request encoder must agree on when Pi's saved level stops applying.
 export function effortOverride(mode: Options["mode"]) {
