@@ -1,6 +1,6 @@
 # Pi Roam plugins
 
-22 individually installable plugins for Pi Roam. Answer agent questions, search past conversations and review changes without leaving the session.
+23 individually installable plugins for Pi Roam. Answer agent questions, search past conversations and review changes without leaving the session.
 
 Plugin controls follow Pi Roam’s language, with English as the fallback and French translations included. Switching languages does not translate your messages, code or saved prompts. Each plugin includes an English guide and its own tests. [Browse the screenshots](docs/screenshots/) or [jump to the catalog](#catalog).
 
@@ -49,6 +49,7 @@ To return to the original checkout, stop any new schedules, disable the replacem
 | [Home](plugins/home-dashboard/) | `satochiche.home` | See replies to read, outstanding requests, activity and available models on the home screen. |
 | [Inbox](plugins/inbox/) | `satochiche.inbox` | Answer pending requests, find past decisions and separate informational reports. No report producer required. |
 | [Finder](plugins/session-search/) | `satochiche.finder` | Search message excerpts and filter sessions by project, directory or role. |
+| [Astra](plugins/astra/) | `satochiche.astra` | Set GPT-6.3 Astra speed and response detail, with optional Pi delegation or bounded continuations. |
 | [Model favorites](plugins/model-favorites/) | `satochiche.favorites` | Star models and keep them at the top of the picker. Requires a local build and `patch`. |
 | [Activity](plugins/session-activity/) | `satochiche.activity` | Animate the browser tab icon while the displayed session is working. |
 | [Tab title](plugins/tab-title/) | `satochiche.tabtitle` | Show the active item and conversation in the browser tab. |
