@@ -28,7 +28,7 @@ it("selects and resets a conversation profile on desktop and phone", { skip: BRO
 	// Use the test catalog and simulate save conflicts in the isolated copy. No sign-in or OpenAI call.
 	for (const [file, from, to] of [
 		["own.ts", "gpt-6.3-astra", "faux-thinking"],
-		["web.tsx", "OpenAI Codex", "Faux"],
+		["context.ts", "OpenAI Codex", "Faux"],
 		[
 			"worker.ts",
 			"if (saved.revision !== next.revision)",

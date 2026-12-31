@@ -33,3 +33,18 @@ export const Controls = astra.remote("controls", {
 	methods: { save: method(State, oneOf("ok", "changed")) },
 	ticks: { read: { gives: ["current"] }, configure: { gives: ["save"] } },
 });
+
+// A read on Apply only. Keep the v1 controls contract usable across a live update.
+export const CheckWindow = astra.remote("check-window", {
+	version: 1,
+	params: { session: SessionId, conversation: ConversationKey },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		check: method(
+			obj({ provider: str({ max: 200 }), revision: int({ min: 0 }), tokens: int({ min: 1 }) }),
+			oneOf("ok", "changed", "tooLong"),
+		),
+	},
+	ticks: { configure: { gives: ["check"] } },
+});
