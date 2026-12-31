@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "satochiche.astra",
 	"title": "Astra",
-	"version": "0.1.0",
-	"description": "Set GPT-6.3 Astra speed, work mode and response format. New chats remember your choices per provider.",
-	"requires": ["pi.sessions", "pi.transcript", "pi.harness", "pi.providers", "pi.preferences"]
+	"version": "0.2.0",
+	"description": "Choose 272 k or 872 k context per GPT-6.3 Astra chat. Set speed, work mode and response format per connection.",
+	"requires": ["pi.sessions", "pi.transcript", "pi.harness", "pi.providers", "pi.preferences", "pi.auth"]
 }

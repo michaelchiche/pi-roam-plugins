@@ -22,6 +22,7 @@ import {
 import { ModelPicker, type ModelPickerProps } from "@earendil-works/pi-roam/v1/web/providers";
 import { Composer, type ComposerProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentType, createContext, isValidElement } from "react";
+import { switchTo, type WindowChoice } from "./context.ts";
 import { messages } from "./messages.ts";
 import { astra, Controls, isDefault, MODEL, type State } from "./own.ts";
 import { forNewChat, Profiles, remember } from "./profiles.ts";
@@ -41,15 +42,11 @@ export function useRemember() {
 
 // A footer part receives only the workspace before creation. Give it the same
 // provider-specific profile the native send will commit for the first message.
-type Selection = {
-	provider: string;
-	tokens: number;
-	level: ThinkingLevel;
-};
+export type Selection = WindowChoice & { level: ThinkingLevel; onChange?: ModelPickerProps["onChange"] };
 type StartProfile = Selection & {
 	current: State;
 	pending: boolean;
-	save: (next: State) => Promise<"failed" | undefined>;
+	save: (next: State, verify: (ctx: Context) => Promise<boolean>) => Promise<"failed" | "changed" | undefined>;
 };
 export const Start = createContext<StartProfile | undefined>(undefined);
 
@@ -121,9 +118,17 @@ function NewChat({
 			...model,
 			current,
 			pending: action.pending,
-			save: async (next: State) => {
-				const result = await action.run((ctx) => save(next, ctx));
-				return result.kind === "done" ? undefined : ("failed" as const);
+			save: async (next: State, verify: (ctx: Context) => Promise<boolean>) => {
+				const move = next.provider !== model.provider;
+				const target = move ? switchTo(model, next.provider) : undefined;
+				if (move && (!target || !model.onChange)) return "changed" as const;
+				const result = await action.run(async (ctx) => {
+					if (move && !(await verify(ctx))) return "changed" as const;
+					await save(next, ctx);
+					// Update the very picker that creates the session. No global default is written.
+					if (target) model.onChange?.(target);
+				});
+				return result.kind === "done" ? result.value : ("failed" as const);
 			},
 		};
 	const send: ComposerProps["send"] = async (parts, how, ctx, over) => {

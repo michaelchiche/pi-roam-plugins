@@ -1,6 +1,6 @@
 {
 	"name": "satochiche-astra",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"license": "MIT",
 	"type": "module",
 	"engines": {
@@ -22,7 +22,7 @@
 		"test:browser": "PI_ROAM_BROWSER_TESTS=1 npm test"
 	},
 	"private": true,
-	"description": "Set GPT-6.3 Astra speed, work mode and response format. New chats remember your choices per provider.",
+	"description": "Choose 272 k or 872 k context per GPT-6.3 Astra chat. Set speed, work mode and response format per connection.",
 	"keywords": [
 		"pi-roam-plugin"
 	]

@@ -255,3 +255,13 @@
 		overflow: visible;
 	}
 }
+.context {
+	margin-block-end: 1rem;
+}
+.group[data-setting="context"] .segments span {
+	min-inline-size: 4.5rem;
+	font-variant-numeric: tabular-nums;
+}
+.header span {
+	overflow-wrap: anywhere;
+}

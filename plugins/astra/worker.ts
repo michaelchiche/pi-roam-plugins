@@ -1,16 +1,22 @@
 import { type Context, defineFacet, forbidden, until } from "@earendil-works/pi-roam/v1";
 import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import {
+	AgentDoc,
 	admitBySessionAccess,
+	type ContextView,
+	DEFAULT_COMPACTION_POLICY,
 	defineDoc,
 	defineExtension,
 	GenerationTask,
+	getSystemMessageText,
 	type HookApi,
 	hook,
 	LiveDoc,
+	type Message,
 } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { astra, Controls, defaults, MODEL, type State } from "./own.ts";
+import { SHORT } from "./context.ts";
+import { astra, CheckWindow, Controls, defaults, MODEL, type State } from "./own.ts";
 import { adjust, checkpoint, maxResumes, resume, supported } from "./request.ts";
 
 const initial = (): State => ({ provider: "", revision: 0, options: { ...defaults } });
@@ -76,8 +82,71 @@ export const extension = defineExtension({
 	],
 });
 
+// Pi 1.12 does not export Durable's estimateContext. Match its last *active* usage plus the
+// unmeasured suffix, using pi-ai's 3.5 characters per token and 4,800 characters per image.
+function estimate(message: Message) {
+	const tokens = (chars: number) => Math.ceil(chars / 3.5);
+	if (message.role === "system") {
+		const tools = (items?: readonly unknown[]) => (items?.length ? tokens(JSON.stringify(items).length) : 0);
+		return tokens(getSystemMessageText(message).length) + tools(message.toolsAdded) + tools(message.toolsRemoved);
+	}
+	if (typeof message.content === "string") return tokens(message.content.length);
+	let chars = 0;
+	for (const part of message.content) {
+		if (part.type === "text") chars += part.text.length;
+		else if (part.type === "image") chars += 4800;
+		else if (part.type === "thinking") chars += part.thinking.length;
+		else chars += part.name.length + JSON.stringify(part.arguments).length;
+	}
+	return tokens(chars);
+}
+
+// Don't switch to a model too small to summarize this conversation. No model call or transcript leaves here.
+export function needsCompaction(view: ContextView) {
+	let total = 0;
+	let start = 0;
+	for (let i = view.entries.length - 1; i >= 0 && !total; i--) {
+		if (view.head && view.entries[i].id <= view.head.id) continue;
+		for (const message of view.contributions[i].toReversed()) {
+			if (message.role !== "assistant") continue;
+			const u = message.usage;
+			total = u.totalTokens || u.input + u.output + u.cacheRead + u.cacheWrite;
+			if (total) {
+				start = view.messages.lastIndexOf(message) + 1;
+				break;
+			}
+		}
+	}
+	const limit = SHORT - DEFAULT_COMPACTION_POLICY.reserveTokens;
+	for (let i = start; i < view.messages.length && total < limit; i++) total += estimate(view.messages[i]);
+	return total >= limit;
+}
+
 export default defineFacet((host, self) => {
 	self.contribute(HarnessPlugins, [extension]);
+	host.serve(
+		CheckWindow,
+		({ conversation }, principal, grants, part) => {
+			const id = conversationId(conversation);
+			const harness = part.registry(SessionHarness);
+			part.retryOn(harness);
+			return {
+				check: async ({ provider, revision, tokens }, ctx) => {
+					if (principal.kind !== "person" || !grants.granted.has("configure"))
+						throw forbidden("Astra requires Configure");
+					const open = (await until(harness, (value) => value !== undefined, ctx))!;
+					await open.ready(ctx);
+					const conversation = await open.durable.conversation(id, ctx);
+					if (open.closing || !conversation) return "changed";
+					const { model } = await conversation.agent(ctx);
+					if (model?.modelId !== MODEL || model.provider !== provider) return "changed";
+					if ((await open.durable.snapshot(Settings, id, ctx))?.revision !== revision) return "changed";
+					return tokens === SHORT && needsCompaction(await conversation.context(ctx)) ? "tooLong" : "ok";
+				},
+			};
+		},
+		{ admit: admitBySessionAccess(CheckWindow) },
+	);
 	host.serve(
 		Controls,
 		({ conversation }, principal, grants, part) => {
@@ -106,6 +175,8 @@ export default defineFacet((host, self) => {
 					const { model } = await target.agent(ctx);
 					if (model?.modelId !== MODEL || model.provider !== next.provider) return "changed";
 					return target.commit(async (tx) => {
+						const applied = (await tx.doc(AgentDoc, id)).model;
+						if (applied?.modelId !== MODEL || applied.provider !== next.provider) return "changed" as const;
 						const saved = await tx.doc(Settings, id);
 						if (saved.revision !== next.revision) return "changed" as const;
 						saved.revision++;
